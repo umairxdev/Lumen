@@ -24,9 +24,11 @@ if($env:LUMEN_COMMAND -eq 'strip'){
 $label=$env:LUMEN_ARG_title
 if([string]::IsNullOrWhiteSpace($label)){$label=$uri.Host}
 $label=$label.Replace('\','\\').Replace('[','\[').Replace(']','\]')
-@{Text="Choose a format";Items=@(
+$result=@{Text="Choose a format";Items=@(
     @{Title="Clean link";Value=$clean}
     @{Title="Markdown";Value="[$label](<$clean>)"}
     @{Title="Domain";Value=$uri.Host}
     @{Title="Original link";Value=$raw}
-)} | ConvertTo-Json -Depth 3 -Compress
+)}
+[void][Reflection.Assembly]::Load('System.Web.Extensions, Version=4.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35')
+[Console]::WriteLine([System.Web.Script.Serialization.JavaScriptSerializer]::new().Serialize($result))
