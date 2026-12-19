@@ -27,16 +27,32 @@ public static class MediaClient
         info.ArgumentList.Add(mode);
         info.ArgumentList.Add(page.ToString());
         using var worker=Process.Start(info) ?? throw new InvalidOperationException("Media worker unavailable.");
-        using var stop=cancel.Register(() =>
+        void KillWorker()
         {
-            try { if(!worker.HasExited)worker.Kill(); } catch(InvalidOperationException){ }
-        });
+            try { if(!worker.HasExited)worker.Kill(true); }
+            catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception or ObjectDisposedException or AggregateException){ }
+        }
+        using var stop=cancel.Register(KillWorker);
         try
         {
             using var output=new MemoryStream();
-            var read=worker.StandardOutput.BaseStream.CopyToAsync(output,cancel);
-            await worker.StandardInput.BaseStream.WriteAsync(bytes,cancel);
-            worker.StandardInput.Close();
+            var read=Task.Run(async ()=>
+            {
+                byte[] buf=new byte[32768];
+                while(true)
+                {
+                    int n=await worker.StandardOutput.BaseStream.ReadAsync(buf,cancel).ConfigureAwait(false);
+                    if(n==0)break;
+                    if(output.Length+n>64*1024*1024){KillWorker();throw new InvalidDataException("Media output exceeded the 64 MB safety bound.");}
+                    output.Write(buf,0,n);
+                }
+            },cancel);
+            try
+            {
+                await worker.StandardInput.BaseStream.WriteAsync(bytes,cancel);
+                worker.StandardInput.Close();
+            }
+            catch(IOException){ }
             await worker.WaitForExitAsync(cancel);
             await read;
             if(worker.ExitCode!=0)
@@ -45,15 +61,21 @@ public static class MediaClient
         }
         catch(Exception) when(cancel.IsCancellationRequested)
         {
+            KillWorker();
             token.ThrowIfCancellationRequested();
             throw new TimeoutException("Media processing timed out.");
         }
+        finally { KillWorker(); }
     }
     public static async Task<byte[]> Read(string path,int maxBytes,CancellationToken token)
     {
-        if(!Apps.Local(path) || (File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
+        if(!Apps.Local(path))throw new InvalidOperationException("Preview needs a local, available file.");
+        for(string? dir=Path.GetDirectoryName(Path.GetFullPath(path));dir!=null;dir=Path.GetDirectoryName(dir))
+            if(Directory.Exists(dir) && (File.GetAttributes(dir)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
+                throw new InvalidOperationException("Preview needs a local, available file.");
+        if((File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
             throw new InvalidOperationException("Preview needs a local, available file.");
-        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,32768,true);
+        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read,32768,true);
         if(stream.Length>maxBytes)throw new InvalidDataException("Preview skipped because the file is too large.");
         var data=new byte[stream.Length];
         await stream.ReadExactlyAsync(data,token);

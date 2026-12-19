@@ -230,16 +230,22 @@ public partial class WritingWindow:Window
         DestinationText();
         ComparisonColumn.Width=comparing?new(1,GridUnitType.Star):new(0);
     }
+    bool swapping;
     async void UseOther(object sender,RoutedEventArgs e)
     {
-        if(running!=null || OtherAnswer.Text=="" || !secondReady || Other.SelectedItem as ModelTarget!=otherSource || Model.SelectedItem as ModelTarget!=firstSource)return;
-        (Answer.Text,OtherAnswer.Text)=(OtherAnswer.Text,Answer.Text);
-        (FirstLabel.Text,OtherLabel.Text)=(OtherLabel.Text,FirstLabel.Text);
-        (firstSource,otherSource)=(otherSource,firstSource);
-        Model.SelectedItem=firstSource;Other.SelectedItem=otherSource;
-        if(turns.Length>0)turns[^1]=new("assistant",Answer.Text);
-        try{await SaveChat(FirstLabel.Text);Status.Text="Using the compared answer for the next turn.";}
+        if(swapping || running!=null || OtherAnswer.Text=="" || !secondReady || Other.SelectedItem as ModelTarget!=otherSource || Model.SelectedItem as ModelTarget!=firstSource)return;
+        swapping=true;UseCompared.IsEnabled=false;
+        try
+        {
+            (Answer.Text,OtherAnswer.Text)=(OtherAnswer.Text,Answer.Text);
+            (FirstLabel.Text,OtherLabel.Text)=(OtherLabel.Text,FirstLabel.Text);
+            (firstSource,otherSource)=(otherSource,firstSource);
+            Model.SelectedItem=firstSource;Other.SelectedItem=otherSource;
+            if(turns.Length>0)turns[^1]=new("assistant",Answer.Text);
+            await SaveChat(FirstLabel.Text);Status.Text="Using the compared answer for the next turn.";
+        }
         catch(Exception){Status.Text="Couldn’t save the compared answer.";}
+        finally{swapping=false;UseCompared.IsEnabled=true;}
     }
     void CancelRun(object sender,RoutedEventArgs e)=>running?.Cancel();
     void ProjectClick(object sender,RoutedEventArgs e)
@@ -407,8 +413,8 @@ public partial class WritingWindow:Window
             FirstLabel.Text=chosen.Label;
             string value=await Generate(chosen,request,Answer,approvals.Contains(chosen),work.Token);
             turns=[..turns,request[^1],new("assistant",value)];
-            Input.Clear();context="";Refresh();
             await SaveChat(chosen.Label);
+            Input.Clear();context="";Refresh();
             if(second!=null)
             {
                 OtherLabel.Text=second.Label;

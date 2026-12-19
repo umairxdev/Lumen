@@ -8,7 +8,9 @@ namespace Lumen;
 public static class Theme
 {
     public static bool Contrast { get; private set; }
+    public static int Revision { get; private set; }
     public static Appearance Current { get; private set; } = new();
+    static T Freeze<T>(T brush) where T:Freezable { if(brush.CanFreeze)brush.Freeze(); return brush; }
     public static void Apply(string name, bool systemLight,Appearance? style=null)
     {
         bool contrast = SystemParameters.HighContrast || name == "High contrast";
@@ -31,8 +33,7 @@ public static class Theme
         void Set(string key, string dark, string day, Brush system)
         {
             Brush b = contrast && SystemParameters.HighContrast ? system :
-                new SolidColorBrush((Color)ColorConverter.ConvertFromString(light ? day : dark));
-            if (b.CanFreeze) b.Freeze();
+                Freeze(new SolidColorBrush((Color)ColorConverter.ConvertFromString(light ? day : dark)));
             r[key] = b;
         }
         Set("Ink", "#F5F6F8", "#181921", SystemColors.WindowTextBrush);
@@ -46,7 +47,7 @@ public static class Theme
         if(contrast && !SystemParameters.HighContrast)
         {
             r["Panel"]=r["Key"]=Brushes.Black;r["Ink"]=r["Muted"]=r["Rule"]=Brushes.White;
-            r["Selected"]=new SolidColorBrush(Color.FromRgb(0,45,95));r["Accent"]=Brushes.Yellow;r["OnAccent"]=Brushes.Black;
+            r["Selected"]=Freeze(new SolidColorBrush(Color.FromRgb(0,45,95)));r["Accent"]=Brushes.Yellow;r["OnAccent"]=Brushes.Black;
         }
         if (!contrast && custom != null)
         {
@@ -59,37 +60,40 @@ public static class Theme
             var panel = ((SolidColorBrush)r["Panel"]).Color;
             if (Ratio(accent,panel)>=3.0)
             {
-                r["Accent"]=new SolidColorBrush(accent);
+                r["Accent"]=Freeze(new SolidColorBrush(accent));
                 r["OnAccent"]=Ratio(accent,Colors.White)>4.5 ? Brushes.White : Brushes.Black;
             }
         }
         var surface = ((SolidColorBrush)r["Panel"]).Color;
         surface.A = (byte)(Current.Opacity*255/100);
-        r["SurfaceBrush"]=new SolidColorBrush(surface);
-        bool bright = surface.ScR > .45;
+        r["SurfaceBrush"]=Freeze(new SolidColorBrush(surface));
+        bool bright = .2126*surface.ScR + .7152*surface.ScG + .0722*surface.ScB > .45;
         Brush Tint(byte dark,byte day)
         {
             byte alpha=bright?day:dark, c=bright?(byte)0:(byte)255;
-            var brush=new SolidColorBrush(Color.FromArgb(alpha,c,c,c));brush.Freeze();return brush;
+            return Freeze(new SolidColorBrush(Color.FromArgb(alpha,c,c,c)));
         }
         r["Hairline"]=contrast?r["Rule"]:Tint(20,19);
         r["Inset"]=contrast?r["Panel"]:Tint(11,8);
         r["Track"]=contrast?r["Rule"]:Tint(60,61);
         r["Knob"]=contrast?r["Ink"]:Brushes.White;
         r["Sidebar"]=contrast?Brushes.Transparent:Tint(6,7);
-        r["Canvas"]=contrast?Brushes.Transparent:new SolidColorBrush(Color.FromArgb(140,surface.R,surface.G,surface.B));
-        r["Alert"]=contrast?r["Ink"]:new SolidColorBrush(bright?Color.FromRgb(180,36,50):Color.FromRgb(255,141,134));
+        r["Canvas"]=contrast?Brushes.Transparent:Freeze(new SolidColorBrush(Color.FromArgb(140,surface.R,surface.G,surface.B)));
+        r["Alert"]=contrast?r["Ink"]:Freeze(new SolidColorBrush(bright?Color.FromRgb(180,36,50):Color.FromRgb(255,141,134)));
         r["GlassRule"]=contrast?r["Rule"]:Tint(26,22);
-        r["GlassEdge"]=contrast?r["Rule"]:new LinearGradientBrush(Color.FromArgb(99,255,255,255),Color.FromArgb(36,177,184,200),80);
+        r["GlassEdge"]=contrast?r["Rule"]:Freeze(bright
+            ? new LinearGradientBrush(Color.FromArgb(46,0,0,0),Color.FromArgb(24,0,0,0),80)
+            : new LinearGradientBrush(Color.FromArgb(99,255,255,255),Color.FromArgb(36,177,184,200),80));
         r["GlassKey"]=contrast?r["Key"]:Tint(17,13);
-        r["GlassSelection"]=contrast?r["Selected"]:Tint(29,21);
-        r["GlassHover"]=contrast?r["Key"]:Tint(14,10);
-        r["Rim"]=contrast?Brushes.Transparent:new LinearGradientBrush(Color.FromArgb(bright?(byte)45:(byte)13,255,255,255),Color.FromArgb(0,255,255,255),78);
+        r["GlassSelection"]=contrast?r["Selected"]:Tint(36,26);
+        r["GlassHover"]=contrast?r["Key"]:Tint(16,11);
+        r["Rim"]=contrast?Brushes.Transparent:Freeze(new LinearGradientBrush(Color.FromArgb(bright?(byte)45:(byte)13,255,255,255),Color.FromArgb(0,255,255,255),78));
         r["ClipTitle"]=(double)Current.FontSize;
         r["RowHeight"]=(double)Current.RowHeight;
         r["LineHeight"]=(double)Current.RowHeight-4;
         r["SearchSize"]=(double)Current.FontSize+5;
         r["SelectionEdge"] = contrast ? r["Ink"] : Brushes.Transparent;
+        Revision++;
     }
     static double Ratio(Color a,Color b)
     {
@@ -111,7 +115,7 @@ public sealed class Row(Match match, bool pinned, double width, string? action =
     public string Label => action == null ? Item.Type==Kind.App ? "Application" : Item.Type.ToString() : "";
     public string Subtitle => action == null ? Item.Subtitle : "";
     public string Accessible => $"{Title}, {Subtitle} {Label}";
-    public double MaxTitle => Math.Max(80, width - (Subtitle.Length > 0 ? 320 : 193));
+    public double MaxTitle => Math.Max(80, width - (Subtitle.Length > 0 ? 193 + Math.Min(130, Subtitle.Length * 7 + 20) : 193));
     public string Star => pinned && action == null ? "\uE718" : "";
     public string Glyph => Image != null ? "" : op switch
     {

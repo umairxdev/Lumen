@@ -145,10 +145,25 @@ public partial class Palette
         foreach (var line in Descendants<ResultLine>(Results))line.InvalidateVisual();
         FetchIcons();
     }
+    static readonly System.Windows.Media.Effects.DropShadowEffect SoftShadow = CreateShadow();
+    static System.Windows.Media.Effects.DropShadowEffect CreateShadow()
+    {
+        var fx=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=15,ShadowDepth=3,Opacity=.24};
+        fx.Freeze();return fx;
+    }
     void ApplyShadow()
     {
         if(Theme.Current.Blur && !Theme.Current.Glass && SystemParameters.ClientAreaAnimation && !SystemParameters.HighContrast && RenderCapability.Tier>=0x20000)
-            Surface.Effect??=new System.Windows.Media.Effects.DropShadowEffect{BlurRadius=15,ShadowDepth=3,Opacity=.24};
-        else Surface.Effect=null;
+        {
+            ShadowHost.Effect=SoftShadow;
+            ShadowHost.Visibility=Visibility.Visible;
+            StaticShadow.Visibility=Visibility.Collapsed;
+        }
+        else
+        {
+            ShadowHost.Effect=null;
+            ShadowHost.Visibility=Visibility.Collapsed;
+            StaticShadow.Visibility=Visibility.Visible;
+        }
     }
 }

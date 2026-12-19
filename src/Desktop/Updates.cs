@@ -127,7 +127,7 @@ internal sealed class UpdatesWindow:ToolWindow
         catch(Exception e)
         {
             Feedback.SetResourceReference(TextBlock.ForegroundProperty,"Alert");
-            Feedback.Text=e is InvalidDataException or InvalidOperationException?e.Message:"Couldn’t read this source. Check the location and try again.";
+            Feedback.Text=e is InvalidDataException or InvalidOperationException or IOException?e.Message:"Couldn’t read this source. Check the location and try again.";
         }
         finally{busy=false;details.IsEnabled=sources.IsEnabled=true;}
     }

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Windows.Automation;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -8,6 +9,36 @@ namespace Lumen;
 /// <summary>Shared controls for the launcher’s auxiliary windows.</summary>
 internal static class Studio
 {
+    static bool smoothScrollInstalled;
+    public static void InstallSmoothScroll()
+    {
+        if(smoothScrollInstalled)return;
+        smoothScrollInstalled=true;
+        EventManager.RegisterClassHandler(typeof(ScrollViewer),UIElement.PreviewMouseWheelEvent,
+            new MouseWheelEventHandler(OnSmoothWheel),false);
+    }
+    static void OnSmoothWheel(object sender,MouseWheelEventArgs e)
+    {
+        if(e.Handled || e.Delta==0 || (Keyboard.Modifiers & ModifierKeys.Control)!=0)return;
+        if(sender is not ScrollViewer sv || sv.ScrollableHeight<=0)return;
+        bool pixel=!sv.CanContentScroll || sv.TemplatedParent is TextBoxBase;
+        if(!pixel && sv.TemplatedParent is DependencyObject host && VirtualizingPanel.GetScrollUnit(host)==ScrollUnit.Pixel)
+            pixel=true;
+        if(!pixel)return;
+        double step=Math.Max(36,Theme.Current.RowHeight);
+        double next=Math.Clamp(sv.VerticalOffset-(e.Delta/120.0)*step,0,sv.ScrollableHeight);
+        if(Math.Abs(next-sv.VerticalOffset)>0.01)
+        {
+            sv.ScrollToVerticalOffset(next);
+            e.Handled=true;
+        }
+    }
+    public static void PositionPhysical(Window window,int x,int y,double scale)
+    {
+        var hwnd=new WindowInteropHelper(window).Handle;
+        if(hwnd!=0)Native.SetWindowPos(hwnd,0,x,y,0,0,0x15);
+        else { window.Left=x/scale; window.Top=y/scale; }
+    }
     public static TextBlock Text(string value,double size=13,string color="Ink",bool strong=false)
     {
         var label=new TextBlock{Text=value,FontSize=size,VerticalAlignment=VerticalAlignment.Center,
@@ -174,7 +205,15 @@ internal static class Studio
 /// <summary>Auxiliary surfaces share the palette’s edge, fallback and physical-pixel geometry.</summary>
 internal sealed class StudioFrame
 {
+    static readonly Brush ShadowOuter=Freeze(new SolidColorBrush(Color.FromArgb(10,0,0,0)));
+    static readonly Brush ShadowMid=Freeze(new SolidColorBrush(Color.FromArgb(19,0,0,0)));
+    static readonly Brush ShadowInner=Freeze(new SolidColorBrush(Color.FromArgb(26,0,0,0)));
+    static readonly List<StudioFrame> OpenFrames=[];
+    static T Freeze<T>(T value) where T:Freezable { if(value.CanFreeze)value.Freeze(); return value; }
+    public static void RefreshAll() { foreach(var frame in OpenFrames.ToArray())frame.Refresh(); }
+
     readonly Window window;
+    readonly Grid outer;
     readonly Border surface;
     Glass? glass;
     bool closed,suspended;
@@ -192,10 +231,10 @@ internal sealed class StudioFrame
         window.UseLayoutRounding=true;
         window.MaxWidth=Math.Max(320,SystemParameters.WorkArea.Width);
         window.MaxHeight=Math.Max(300,SystemParameters.WorkArea.Height-12);
-        var outer=new Grid{Margin=new(14)};
-        outer.Children.Add(new Border{CornerRadius=new(23),Margin=new(-8,-3,-8,-11),Background=new SolidColorBrush(Color.FromArgb(10,0,0,0))});
-        outer.Children.Add(new Border{CornerRadius=new(20),Margin=new(-4,-2,-4,-6),Background=new SolidColorBrush(Color.FromArgb(19,0,0,0))});
-        outer.Children.Add(new Border{CornerRadius=new(18),Margin=new(-2,-1,-2,-3),Background=new SolidColorBrush(Color.FromArgb(26,0,0,0))});
+        outer=new Grid{Margin=new(14)};
+        outer.Children.Add(new Border{CornerRadius=new(23),Margin=new(-8,-3,-8,-11),Background=ShadowOuter});
+        outer.Children.Add(new Border{CornerRadius=new(20),Margin=new(-4,-2,-4,-6),Background=ShadowMid});
+        outer.Children.Add(new Border{CornerRadius=new(18),Margin=new(-2,-1,-2,-3),Background=ShadowInner});
         var inner=new Grid();
         var rim=new Border{CornerRadius=new(15),IsHitTestVisible=false};
         rim.SetResourceReference(Border.BackgroundProperty,"Rim");
@@ -210,21 +249,43 @@ internal sealed class StudioFrame
             System.Windows.Shell.WindowChrome.SetWindowChrome(window,new System.Windows.Shell.WindowChrome{
                 CaptionHeight=0,CornerRadius=new(0),GlassFrameThickness=new(0),ResizeBorderThickness=new(16),UseAeroCaptionButtons=false});
         }
-        window.Loaded+=(_,_)=>Refresh();
+        OpenFrames.Add(this);
+        window.Loaded+=(_,_)=>{UpdateBounds();Refresh();};
         window.SizeChanged+=(_,_)=>Refresh();
-        window.LocationChanged+=(_,_)=>{if(window.IsVisible && !suspended)glass?.Show();};
-        window.DpiChanged+=(_,_)=>window.Dispatcher.InvokeAsync(Refresh);
+        window.LocationChanged+=(_,_)=>{UpdateBounds();if(window.IsVisible && !suspended && window.WindowState!=WindowState.Minimized)glass?.Show();};
+        window.DpiChanged+=(_,_)=>window.Dispatcher.InvokeAsync(()=>{UpdateBounds();Refresh();});
+        window.StateChanged+=(_,_)=>
+        {
+            if(window.WindowState==WindowState.Minimized){glass?.Hide();return;}
+            bool max=window.WindowState==WindowState.Maximized;
+            outer.Margin=max?new(0):new(14);
+            surface.CornerRadius=max?new(0):new(16);
+            Refresh();
+        };
         window.IsVisibleChanged+=(_,_)=>{if(!window.IsVisible)glass?.Hide();else Refresh();};
-        window.Closed+=(_,_)=>{closed=true;glass?.Dispose();};
+        window.Closed+=(_,_)=>{closed=true;OpenFrames.Remove(this);glass?.Dispose();};
+    }
+    void UpdateBounds()
+    {
+        var hwnd=new WindowInteropHelper(window).Handle;
+        if(hwnd==0)return;
+        nint monitor=Native.MonitorFromWindow(hwnd,2);
+        var info=new Native.Monitor{Size=Marshal.SizeOf<Native.Monitor>()};
+        if(!Native.GetMonitorInfo(monitor,ref info))return;
+        double scale=Native.GetDpiForMonitor(monitor,0,out uint dpi,out _)==0?dpi/96.0:1;
+        window.MaxWidth=Math.Max(320,(info.Work.Right-info.Work.Left)/scale);
+        window.MaxHeight=Math.Max(300,(info.Work.Bottom-info.Work.Top)/scale-12);
     }
     public void Refresh()
     {
-        if(closed || suspended || !window.IsVisible || !window.IsLoaded || window.ActualHeight<40)return;
+        if(closed || suspended || !window.IsVisible || !window.IsLoaded || window.ActualHeight<40 || window.WindowState==WindowState.Minimized)return;
         glass??=new(new WindowInteropHelper(window).Handle);
         double scale=VisualTreeHelper.GetDpi(window).DpiScaleX;
         int Px(double value)=>(int)Math.Round(value*scale);
+        int margin=window.WindowState==WindowState.Maximized?0:14;
+        int radius=window.WindowState==WindowState.Maximized?0:16;
         bool active=glass.Apply(Theme.Current.Glass && App.Current.Transparency && !SystemParameters.IsRemoteSession && !SystemParameters.HighContrast,
-            Px(window.ActualWidth-28),Px(window.ActualHeight-28),Px(14),Px(16));
+            Px(window.ActualWidth-margin*2),Px(window.ActualHeight-margin*2),Px(margin),Px(radius));
         surface.SetResourceReference(Border.BackgroundProperty,active?"SurfaceBrush":"Panel");
         if(active)glass.Show();
     }

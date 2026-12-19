@@ -6,6 +6,9 @@ namespace Lumen.Windows;
 /// <summary>Opt out in accessibility, remote desktop and transparency-disabled sessions.</summary>
 public sealed class Glass(nint owner) : IDisposable
 {
+    [DllImport("user32", EntryPoint="GetWindowLongPtrW")] static extern nint GetWindowLongPtr64(nint hwnd,int index);
+    [DllImport("user32", EntryPoint="GetWindowLongW")] static extern int GetWindowLong32(nint hwnd,int index);
+    static nint GetWindowLongPtr(nint hwnd,int index) => nint.Size==8 ? GetWindowLongPtr64(hwnd,index) : GetWindowLong32(hwnd,index);
     [DllImport("user32")] static extern bool GetWindowRect(nint hwnd,out Native.Rect rect);
     [DllImport("user32")] static extern bool ShowWindow(nint hwnd,int state);
     // An unpainted native window avoids a second WPF render target and a synchronous
@@ -24,10 +27,13 @@ public sealed class Glass(nint owner) : IDisposable
     public void Show()
     {
         if(!enabled || !GetWindowRect(owner,out var r))return;
+        bool topmost=(GetWindowLongPtr(owner,-20)&0x8)!=0;
+        if(!topmost && (GetWindowLongPtr(hwnd,-20)&0x8)!=0)
+            Native.SetWindowPos(hwnd,-2,0,0,0,0,0x13);
         Native.SetWindowPos(hwnd,owner,r.Left+shape.Margin,r.Top+shape.Margin,shape.Width,shape.Height,0x50);
         shown=true;
     }
-    public void Dispose() { if(hwnd!=0)DestroyWindow(hwnd); hwnd=0; }
+    public void Dispose() { if(hwnd!=0)DestroyWindow(hwnd); hwnd=0; shown=false; enabled=false; shape=default; }
     [StructLayout(LayoutKind.Sequential)] struct Accent { public int State,Flags; public uint Color; public int Animation; }
     [StructLayout(LayoutKind.Sequential)] struct Composition { public int Attribute; public nint Buffer; public nuint Length; }
     [DllImport("user32")] static extern bool SetWindowCompositionAttribute(nint hwnd,in Composition data);
@@ -47,7 +53,9 @@ public sealed class Glass(nint owner) : IDisposable
                 if(requested && (DwmIsCompositionEnabled(out bool compositor)!=0 || !compositor))return false;
                 if(requested && hwnd==0)
                 {
-                    hwnd=CreateWindowEx(0x080800A8,"STATIC","",0x80000000,0,0,1,1,0,0,0,0);
+                    bool topmost=(GetWindowLongPtr(owner,-20)&0x8)!=0;
+                    uint ex=topmost ? 0x080800A8u : 0x080800A0u;
+                    hwnd=CreateWindowEx(ex,"STATIC","",0x80000000,0,0,1,1,0,0,0,0);
                     if(hwnd==0 || !SetLayeredWindowAttributes(hwnd,0,1,2)){ Dispose();return false; }
                 }
                 // Accent blur is a compatibility path for layered HWNDs on Windows 10 and 11.
@@ -58,13 +66,17 @@ public sealed class Glass(nint owner) : IDisposable
                 try
                 {
                     Marshal.StructureToPtr(accent,buffer,false);
-                    if(!SetWindowCompositionAttribute(hwnd,new Composition { Attribute=19,Buffer=buffer,Length=(nuint)size }))return false;
+                    if(!SetWindowCompositionAttribute(hwnd,new Composition { Attribute=19,Buffer=buffer,Length=(nuint)size }))
+                    {
+                        if(requested)Dispose();
+                        return false;
+                    }
                 }
                 finally {Marshal.FreeHGlobal(buffer);}
                 enabled=requested;
             }
-            catch(EntryPointNotFoundException){return false;}
-            if(!enabled) { Hide(); SetWindowRgn(hwnd,0,true);shape=default; }
+            catch(EntryPointNotFoundException){ if(requested)Dispose(); return false; }
+            if(!enabled) { Hide(); if(hwnd!=0)SetWindowRgn(hwnd,0,true); shape=default; }
         }
         if(enabled && shape!=(width,height,margin,radius))
         {

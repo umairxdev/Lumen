@@ -114,13 +114,19 @@ public sealed class McpSession(TextReader reader,TextWriter writer)
             bool hasId=message.TryGetProperty("id",out var response);
             if(message.TryGetProperty("method",out var serverMethod))
             {
-                if(!hasId)continue;
+                if(!hasId || response.ValueKind==JsonValueKind.Null)continue;
                 if(serverMethod.GetString()!="ping")throw new InvalidOperationException("MCP server requested an unsupported client operation.");
                 await Send(new{jsonrpc="2.0",id=response,result=new{}},token).ConfigureAwait(false);
                 continue;
             }
             if(!hasId || response.ValueKind!=JsonValueKind.Number || !response.TryGetInt32(out var seq) || seq!=id)break;
-            if(message.TryGetProperty("error",out _))throw new InvalidOperationException("The MCP server rejected the request.");
+            if(message.TryGetProperty("error",out var err))
+            {
+                string detail=err.ValueKind==JsonValueKind.Object && err.TryGetProperty("message",out var msg) && msg.ValueKind==JsonValueKind.String
+                    ? msg.GetString()! : "";
+                if(detail.Length>240)detail=detail[..240]+"…";
+                throw new InvalidOperationException(detail==""?"The MCP server rejected the request.":"MCP server error: "+detail);
+            }
             if(message.TryGetProperty("result",out var data) && data.ValueKind==JsonValueKind.Object)return data;
             break;
         }
@@ -154,22 +160,46 @@ public sealed class McpSession(TextReader reader,TextWriter writer)
         throw new InvalidDataException("MCP discovery exceeded its page limit.");
     }
 
+    static bool SameTool(McpTool a,McpTool b)
+    {
+        if(a.Name!=b.Name || a.Fields.Length!=b.Fields.Length)return false;
+        for(int i=0;i<a.Fields.Length;i++)
+        {
+            var x=a.Fields[i];var y=b.Fields[i];
+            if(x.Name!=y.Name || x.Label!=y.Label || x.Type!=y.Type || x.Required!=y.Required ||
+                (x.Options==null)!=(y.Options==null) || x.Options!=null && !x.Options.SequenceEqual(y.Options!))
+                return false;
+        }
+        return true;
+    }
+
     public async Task<string> Execute(McpTool expected,Dictionary<string,string> fields,CancellationToken token)
     {
         var tools=await Discover(token).ConfigureAwait(false);
         var current=tools.SingleOrDefault(x=>x.Name==expected.Name);
-        if(current==null || JsonSerializer.Serialize(current)!=JsonSerializer.Serialize(expected))
+        if(current==null || !SameTool(current,expected))
             throw new InvalidOperationException("The tool definition changed. Reconnect the MCP server.");
         var reply=await Request("tools/call",new{name=expected.Name,arguments=current.Typed(fields)},token).ConfigureAwait(false);
-        if(reply.TryGetProperty("isError",out var flag) && flag.ValueKind!=JsonValueKind.False)
-            throw new InvalidOperationException("MCP tool reported a failure.");
         var result=new StringBuilder();
-        foreach(var part in reply.GetProperty("content").EnumerateArray())
+        if(reply.TryGetProperty("content",out var content) && content.ValueKind==JsonValueKind.Array)
         {
-            if(part.GetProperty("type").GetString()!="text" || part.GetProperty("text").ValueKind!=JsonValueKind.String)
-                throw new NotSupportedException("Only MCP text output is supported.");
-            result.AppendLine(part.GetProperty("text").GetString());
-            if(result.Length>65536)throw new InvalidDataException("MCP text output too large.");
+            foreach(var part in content.EnumerateArray())
+            {
+                if(part.ValueKind!=JsonValueKind.Object || !part.TryGetProperty("type",out var partType))continue;
+                if(partType.GetString()=="text" && part.TryGetProperty("text",out var textVal) && textVal.ValueKind==JsonValueKind.String)
+                {
+                    result.AppendLine(textVal.GetString());
+                    if(result.Length>65536)throw new InvalidDataException("MCP text output too large.");
+                }
+                else if(reply.TryGetProperty("isError",out var errFlag) && errFlag.ValueKind!=JsonValueKind.False) continue;
+                else throw new NotSupportedException("Only MCP text output is supported.");
+            }
+        }
+        if(reply.TryGetProperty("isError",out var flag) && flag.ValueKind!=JsonValueKind.False)
+        {
+            string msg=result.ToString().Trim();
+            if(msg.Length>320)msg=msg[..320]+"…";
+            throw new InvalidOperationException(msg==""?"MCP tool reported a failure.":"MCP tool failed: "+msg);
         }
         return result.ToString().TrimEnd();
     }

@@ -8,7 +8,10 @@ internal record ShelfAction(string Label,string Icon,string Keys,Action Invoke,s
 /// <summary>One searchable panel for secondary actions. It stays inside its owning window.</summary>
 internal sealed class ActionShelf
 {
-    readonly Grid layer=new(){ Background=new SolidColorBrush(Color.FromArgb(30,0,0,0)), Visibility=Visibility.Collapsed };
+    static readonly Brush Backdrop=Freeze(new SolidColorBrush(Color.FromArgb(30,0,0,0)));
+    static T Freeze<T>(T value) where T:Freezable { if(value.CanFreeze)value.Freeze(); return value; }
+    readonly Grid layer=new(){ Background=Backdrop, Visibility=Visibility.Collapsed };
+    readonly Grid host;
     readonly Border panel;
     readonly TextBox filter;
     readonly ListBox list;
@@ -38,6 +41,7 @@ internal sealed class ActionShelf
     public ActionShelf(Window owner,Grid root)
     {
         this.owner=owner;
+        host=root;
         var body=new DockPanel();
         panel=new Border{HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Bottom,Width=303,
             Margin=new(12,12,12,42),CornerRadius=new(13),BorderThickness=new(1),Padding=new(6),Child=body,MaxHeight=382};
@@ -90,7 +94,8 @@ internal sealed class ActionShelf
         items=actions.ToArray();
         panel.VerticalAlignment=top?VerticalAlignment.Top:VerticalAlignment.Bottom;
         panel.Margin=top?new(8,45,10,9):new(8,9,10,42);
-        panel.MaxHeight=Math.Max(125,Math.Min(owner.ActualHeight-95,408));
+        double available=host.ActualHeight>0?host.ActualHeight:owner.ActualHeight;
+        panel.MaxHeight=Math.Max(125,Math.Min(available-88,408));
         layer.Visibility=Visibility.Visible;
         if(filter.Text!=query)filter.Text=query;else Filter();
         filter.Focus();Keyboard.Focus(filter);filter.SelectAll();

@@ -32,6 +32,18 @@ public sealed class ResultLine : FrameworkElement
     internal static Action<long>? MeasureDraw;
     // Only shared chrome goes into this cache. User result text must die with the row.
     static readonly Dictionary<(string,int,Brush,Typeface,double),DrawingGroup> Chrome=[];
+    static int brushRevision=-1;
+    static Brush cachedInk=Brushes.White,cachedMuted=Brushes.Gray,cachedAccent=Brushes.CornflowerBlue,cachedGlassKey=Brushes.Transparent;
+    void EnsureBrushes()
+    {
+        if(brushRevision==Theme.Revision)return;
+        cachedInk=(Brush)FindResource("Ink");
+        cachedMuted=(Brush)FindResource("Muted");
+        cachedAccent=(Brush)FindResource("Accent");
+        cachedGlassKey=(Brush)FindResource("GlassKey");
+        Chrome.Clear();
+        brushRevision=Theme.Revision;
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -39,9 +51,11 @@ public sealed class ResultLine : FrameworkElement
         DrawnResult=null;
         long drawStarted=MeasureDraw==null?0:System.Diagnostics.Stopwatch.GetTimestamp();
         if (Result is not Row row || ActualWidth < 65) return;
-        var ink = (Brush)FindResource("Ink");
-        var muted = (Brush)FindResource("Muted");
-        var accent = (Brush)FindResource("Accent");
+        EnsureBrushes();
+        var ink = cachedInk;
+        var muted = cachedMuted;
+        var accent = cachedAccent;
+        var glassKey = cachedGlassKey;
         var dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         FormattedText Text(string text,int size,Brush color,Typeface? font=null) =>
             new(text,CultureInfo.CurrentUICulture,FlowDirection.LeftToRight,font ?? Font,size,color,dpi)
@@ -73,7 +87,8 @@ public sealed class ResultLine : FrameworkElement
         else if (Theme.Current.Icons && Icon != null) dc.DrawImage(Icon,new Rect(0,(ActualHeight-21)/2,21,21));
         else if (Theme.Current.Icons && row.Op==null && row.Item.Type==Kind.Command && !Theme.Contrast)
         {
-            string group=row.Item.Id.Split(':',2)[0];
+            int colon=row.Item.Id.IndexOf(':');
+            string group=colon>=0?row.Item.Id[..colon]:row.Item.Id;
             dc.DrawRoundedRectangle(Tiles.GetValueOrDefault(group)??Tiles["default"],null,new Rect(0,(ActualHeight-20)/2,20,20),5,5);
             var mark=Shared(row.Glyph,13,Brushes.White,Symbols);
             Stamp(mark,(20-mark.Bounds.Width)/2);
@@ -91,7 +106,7 @@ public sealed class ResultLine : FrameworkElement
         {
             var shortcut=Text(row.Shortcut.Replace("+"," "),12,muted);
             right-=shortcut.Width+10;
-            dc.DrawRoundedRectangle((Brush)FindResource("GlassKey"),null,new Rect(right-4,(ActualHeight-20)/2,shortcut.Width+8,20),4,4);
+            dc.DrawRoundedRectangle(glassKey,null,new Rect(right-4,(ActualHeight-20)/2,shortcut.Width+8,20),4,4);
             Draw(shortcut,right);
             right-=16;
         }
@@ -125,7 +140,7 @@ public sealed class ResultLine : FrameworkElement
         {
             var alias=Text(row.Alias,12,muted);
             alias.MaxTextWidth=Math.Min(100,right-next-8);
-            dc.DrawRoundedRectangle((Brush)FindResource("GlassKey"),null,new Rect(next-4,(ActualHeight-20)/2,alias.Width+8,20),4,4);
+            dc.DrawRoundedRectangle(glassKey,null,new Rect(next-4,(ActualHeight-20)/2,alias.Width+8,20),4,4);
             Draw(alias,next);
             next+=alias.Width+14;
         }

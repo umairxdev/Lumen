@@ -70,6 +70,9 @@ public sealed record McpHost(string Id,string Name,string Executable,string Scri
         {
             return await Task.Run(async ()=>{
                 Validate();
+                if(File.GetAttributes(Executable).HasFlag(FileAttributes.ReparsePoint) ||
+                    Script.Length>0 && File.GetAttributes(Script).HasFlag(FileAttributes.ReparsePoint))
+                    throw new InvalidDataException("MCP server path cannot be a link or reparse point.");
                 // Keep the checked files open without write/delete sharing until the process has stopped.
                 using var program=File.OpenRead(Executable);
                 using var script=Script.Length==0?null:File.OpenRead(Script);
@@ -88,12 +91,27 @@ public sealed record McpHost(string Id,string Name,string Executable,string Scri
                     catch(Exception e)when(e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException){}
                 }
                 using var interrupt=cancel.Register(Stop);
-                var errors=process.StandardError.BaseStream.CopyToAsync(Stream.Null,cancel);
+                var stderrBuf=new StringBuilder();
+                var errors=Task.Run(async ()=>{
+                    char[] buf=new char[1024];
+                    while(true)
+                    {
+                        int n=await process.StandardError.ReadAsync(buf.AsMemory(),cancel).ConfigureAwait(false);
+                        if(n==0)break;
+                        if(stderrBuf.Length<2048)stderrBuf.Append(buf,0,Math.Min(n,2048-stderrBuf.Length));
+                    }
+                },cancel);
                 try
                 {
                     process.StandardInput.NewLine="\n";
                     var session=new McpSession(process.StandardOutput,process.StandardInput);
                     return await action(session,cancel).WaitAsync(cancel).ConfigureAwait(false);
+                }
+                catch(InvalidDataException e) when(stderrBuf.Length>0)
+                {
+                    string err=stderrBuf.ToString().Trim();
+                    if(err.Length>300)err=err[..300]+"…";
+                    throw new InvalidDataException(e.Message+" "+err,e);
                 }
                 finally
                 {

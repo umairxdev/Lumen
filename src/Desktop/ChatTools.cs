@@ -145,7 +145,12 @@ public partial class WritingWindow
             else Status.Text="Results discarded.";
         }
         catch(OperationCanceledException){Status.Text="Stopped. No further steps will run.";}
-        catch(Exception ex){Status.Text=ex is UnauthorizedAccessException or FormatException or TimeoutException?ex.Message:"Tool failed. Check permissions and inputs.";}
+        catch(Exception ex)
+        {
+            string msg=ex is UnauthorizedAccessException or FormatException or TimeoutException or InvalidOperationException or InvalidDataException or IOException or NotSupportedException
+                ? ex.Message : "Tool failed. Check permissions and inputs.";
+            Status.Text=msg.Length>220?msg[..220]+"…":msg;
+        }
         finally{Processing(null);}
     }
 }

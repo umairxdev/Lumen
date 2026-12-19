@@ -7,6 +7,7 @@ public sealed partial class Vault
 {
     const int MaxSummaries=16384, MaxChars=2_000_000;
     readonly record struct IndexRow(long Id,bool Pinned,long At,long First,int Copies);
+    readonly HashSet<long> overflowIds=[];
     List<IndexRow>? prepared;
     bool complete;
     long version,cursor;
@@ -15,6 +16,7 @@ public sealed partial class Vault
         prepared=null;
         complete=false;
         cursor=0;
+        overflowIds.Clear();
     }
     void CheckVersion()
     {
@@ -34,8 +36,59 @@ public sealed partial class Vault
     }
     static bool InRange(long time)=>time is >=-62135596800 and <=253402300799;
 
-    // Yield to capture, preview and paste between small chunks. Stop at the first
-    // uncached large entry. Searching always has the full database path available.
+    static string TruncatePreview(string text,int max)
+    {
+        if(text.Length<=max)return text;
+        int len=max;
+        if(len>0 && char.IsHighSurrogate(text[len-1]))len--;
+        return text[..len];
+    }
+
+    bool TryLoadFallback(long id,byte[]? signature,out (string[] Data,string Source,string Title) summary,out bool overflow,out byte[]? packet)
+    {
+        summary=default;overflow=false;packet=null;
+        try
+        {
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT summary,source,title FROM clips WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id",id);
+            using var r=cmd.ExecuteReader();
+            if(!r.Read())return false;
+            var data=OpenJson<string[]>((byte[])r[0]);
+            if(data==null || data.Length<2 || data.Any(x=>x==null))return false;
+            string source=r.IsDBNull(1)?"":OpenString((byte[])r[1]);
+            string title=r.IsDBNull(2)?"":OpenString((byte[])r[2]);
+            if(data[0]=="Text")data[0]=Clip.FromText(data[1]).Type;
+            if(signature is {Length:32})packet=PackLookup(data,source,title,signature);
+            if(packet==null && data.Sum(x=>x.Length)+source.Length+title.Length>LookupBytes)
+            {
+                overflow=true;
+                summary=([data[0],TruncatePreview(data[1],320),TruncatePreview(data.ElementAtOrDefault(2)??"",320),data.ElementAtOrDefault(3)??""],source,title);
+            }
+            else summary=(data,source,title);
+            return true;
+        }
+        catch(Exception){return false;}
+    }
+
+    bool MatchesOverflow(long id,ClipQuery filter,string source,string title)
+    {
+        try
+        {
+            using var cmd=db.CreateCommand();
+            cmd.CommandText="SELECT summary FROM clips WHERE id=$id";
+            cmd.Parameters.AddWithValue("$id",id);
+            if(cmd.ExecuteScalar() is not byte[] blob)return false;
+            var data=OpenJson<string[]>(blob);
+            if(data==null || data.Length<2 || data.Any(x=>x==null))return false;
+            if(data[0]=="Text")data[0]=Clip.FromText(data[1]).Type;
+            return filter.Matches(data,source,title);
+        }
+        catch(Exception){return false;}
+    }
+
+    // Yield to capture, preview and paste between small chunks. Large entries keep
+    // a compact preview in memory while falling back to full text only on text search misses.
     public bool PrepareSearch(CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
@@ -43,6 +96,7 @@ public sealed partial class Vault
         if(complete)return false;
         long start=Stopwatch.GetTimestamp();
         prepared??=new();
+        List<(long,byte[])> missing=[];
         using var cmd=db.CreateCommand();
         cmd.CommandText="SELECT id,pinned,at,COALESCE(first_at,at),copies,copy_order,lookup_v1,signature FROM clips "+
             (prepared.Count==0?"":"WHERE (pinned,at,copy_order)<($pin,$at,$seq) ")+
@@ -63,13 +117,26 @@ public sealed partial class Vault
             if(!InRange(row.At) || !InRange(row.First)){ClearOrder();return false;}
             if(!summaries.ContainsKey(row.Id))
             {
-                if(!TryLookup(reader,6,out var summary)){ClearOrder();return false;}
-                if(summary.Data[0]=="Text")summary.Data[0]=Clip.FromText(summary.Data[1]).Type;
+                if(!TryLookup(reader,6,out var summary))
+                {
+                    var sig=reader.IsDBNull(7)?null:reader[7] as byte[];
+                    if(!TryLoadFallback(row.Id,sig,out summary,out bool overflow,out var packet)){ClearOrder();return false;}
+                    if(overflow)overflowIds.Add(row.Id);
+                    else if(packet!=null && missing.Count<128)missing.Add((row.Id,packet));
+                }
+                else if(summary.Data[0]=="Text")summary.Data[0]=Clip.FromText(summary.Data[1]).Type;
                 if(!Remember(row.Id,summary)){ClearOrder();return false;}
             }
             prepared.Add(row);cursor=reader.GetInt64(5);read++;
-            if((read&7)==0 && Stopwatch.GetElapsedTime(start).TotalMilliseconds>=4)return true;
+            if((read&7)==0 && Stopwatch.GetElapsedTime(start).TotalMilliseconds>=4)
+            {
+                reader.Close();
+                SaveLookup(missing);
+                return true;
+            }
         }
+        reader.Close();
+        SaveLookup(missing);
         if(read==128)return true;
         complete=true;
         return false;
@@ -90,7 +157,10 @@ public sealed partial class Vault
             token.ThrowIfCancellationRequested();
             if(filter.Pinned is bool pin && pin!=row.Pinned || row.At<filter.Since || row.At>=filter.Before)continue;
             var item=summaries[row.Id];
-            if(!filter.Matches(item.Data,item.Source,item.Title) || offset-->0)continue;
+            bool matched=filter.Matches(item.Data,item.Source,item.Title);
+            if(!matched && filter.HasTerms && overflowIds.Contains(row.Id))
+                matched=MatchesOverflow(row.Id,filter,item.Source,item.Title);
+            if(!matched || offset-->0)continue;
             rows.Add(Result(row,item));
             if(rows.Count==limit)break;
         }

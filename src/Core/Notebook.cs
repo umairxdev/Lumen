@@ -39,6 +39,8 @@ public sealed partial class Notebook
         if((long)cmd.ExecuteScalar()!>2)throw new InvalidDataException("A newer version of Lumen saved these notes.");
         cmd.CommandText="""
             PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
+            PRAGMA temp_store=MEMORY;
             CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,body TEXT NOT NULL,pinned INTEGER,modified INTEGER,previous TEXT);
             CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5(body,content='notes',content_rowid='rowid',tokenize='unicode61');
             CREATE TRIGGER IF NOT EXISTS noteAdded AFTER INSERT ON notes BEGIN

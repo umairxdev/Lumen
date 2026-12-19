@@ -43,11 +43,17 @@ public sealed partial class FileIndex : IDisposable
         cmd.CommandText = """
             PRAGMA journal_mode=WAL;
             PRAGMA synchronous=NORMAL;
-            PRAGMA cache_size=-4096;
+            PRAGMA cache_size=-16384;
             PRAGMA temp_store=MEMORY;
+            PRAGMA journal_size_limit=67108864;
             """;
         cmd.ExecuteNonQuery();
-        if (version == 1) return;
+        if (version == 1)
+        {
+            cmd.CommandText = "CREATE INDEX IF NOT EXISTS bystamp ON files(stamp);";
+            cmd.ExecuteNonQuery();
+            return;
+        }
         cmd.CommandText = """
             BEGIN;
             CREATE TABLE files(id INTEGER PRIMARY KEY,path TEXT COLLATE NOCASE UNIQUE NOT NULL,
@@ -56,6 +62,7 @@ public sealed partial class FileIndex : IDisposable
             CREATE INDEX bytime ON files(modified DESC);
             CREATE INDEX bykind ON files(folder,modified DESC);
             CREATE INDEX byext ON files(ext,modified DESC);
+            CREATE INDEX bystamp ON files(stamp);
             CREATE VIRTUAL TABLE grams USING fts5(key,path,content='files',content_rowid='id',tokenize='trigram',detail=none,columnsize=0);
             CREATE TRIGGER added AFTER INSERT ON files BEGIN
               INSERT INTO grams(rowid,key,path) VALUES(new.id,new.key,new.path);

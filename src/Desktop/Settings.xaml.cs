@@ -31,15 +31,15 @@ public partial class Settings : Window
         SearchHost.Children.Add(Search(out search,"Search settings"));
         CloseHost.Children.Add(Icon("\uE711","Close settings (Esc)",Close,11));
         sections=[
-            new("general","General","\uE713","#858996","launcher shortcut sign in startup login ranking search personalize hyper about version upgrade updates checksum",General),
-            new("appearance","Appearance","\uE790","#6968D3","widget widgets agenda clock date time color dark light glass transparency blur style theme themes density font size contrast accent material motion icons position compact",AppearancePage),
+            new("general","General","\uE713","#858996","launcher shortcut keyboard sign in startup login ranking search personalize hyper about version upgrade updates checksum",General),
+            new("appearance","Appearance","\uE790","#6968D3","widget widgets agenda upcoming clock date time color dark light glass frosted solid transparency blur shadow style theme themes density row spacing font size contrast accent material motion icons position compact",AppearancePage),
             new("shortcuts","Shortcuts","\uE765","#5075C9","hotkey hotkeys command global alias key bindings keyboard apps assigned symbols",Shortcuts),
-            new("privacy","Privacy","\uE72E","#379478","offline browser history tracking usage clear",Privacy),
+            new("privacy","Privacy","\uE72E","#379478","offline browser companion history tracking ranking usage personal context clear",Privacy),
             new("data","Backup & Sync","\uE895","#387A9C","backup sync restore snapshots import export folder synchronization encryption encrypted community pack recovery share",DataPage),
             new("clips","Clipboard History","\uE77F","#D17844","clipboard history retention days forever unlimited images text excluded applications apps paste pasting sequence enter newline copy pin combined ocr recognition preview capture storage delete clear shortcuts hotkey pause plain format rich",ClipboardPage),
             new("notes","Notes","\uE70B","#C39032","editor markdown font daily always top pinned quick capture spelling task editing preview",NotesPage),
-            new("files","File Search","\uE8B7","#3884C8","scan folders file indexing exclude hidden rebuild pause",FilesPage),
-            new("text","Snippets & Links","\uE8C8","#A568B2","snippets expansion text currency quicklinks aliases urls",TextPage),
+            new("files","File Search","\uE8B7","#3884C8","scan folders locations drive ntfs journal file indexing exclude hidden rebuild pause",FilesPage),
+            new("text","Snippets & Links","\uE8C8","#A568B2","snippets expansion text currency rates ecb exchange csv quicklinks aliases urls",TextPage),
             new("models","AI & Dictation","\uE945","#716DCC","writing local models language speech recognition translation whisper gguf memory prompts providers tools mcp daily skills",AIPage),
             new("extensions","Extensions","\uE74C","#5E8397","scripts commands workflows plugins developer safe mode pause extensions permissions",ExtensionsPage)];
         search.TextChanged+=(_,_)=>{
@@ -67,7 +67,14 @@ public partial class Settings : Window
     void Keys(object sender,KeyEventArgs e)
     {
         if(e.Handled || e.Key==Key.ImeProcessed || Keyboard.FocusedElement is ComboBox{IsDropDownOpen:true})return;
-        if(e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control){e.Handled=true;search.Focus();search.SelectAll();return;}
+        if(e.Key==Key.F && Keyboard.Modifiers==ModifierKeys.Control)
+        {
+            e.Handled=true;
+            if(page=="shortcuts" && commandSearch!=null && !commandSearch.IsKeyboardFocused && Scroll.IsVisible)
+            { commandSearch.Focus(); commandSearch.SelectAll(); }
+            else { search.Focus(); search.SelectAll(); }
+            return;
+        }
         if(e.Key==Key.Escape)
         {
             e.Handled=true;
@@ -104,7 +111,9 @@ public partial class Settings : Window
         {
             if(!words.All(s=>(section.Title+" "+section.Terms).Contains(s,StringComparison.OrdinalIgnoreCase)))continue;
             var icon=Symbol(section.Glyph,12,"Ink");icon.Foreground=Brushes.White;
-            Brush brush=new SolidColorBrush((Color)ColorConverter.ConvertFromString(section.Color));
+            var solid=new SolidColorBrush((Color)ColorConverter.ConvertFromString(section.Color));
+            if(solid.CanFreeze)solid.Freeze();
+            Brush brush=solid;
             var tile=new Border{Height=21,Width=21,CornerRadius=new(5),Background=brush,Child=icon,Margin=new(0,0,10,0)};
             if(SystemParameters.HighContrast){tile.Background=SystemColors.HighlightBrush;icon.Foreground=SystemColors.HighlightTextBrush;}
             var content=new DockPanel();Studio.Dock(content,tile,System.Windows.Controls.Dock.Left);
@@ -156,6 +165,12 @@ public partial class Settings : Window
         commandSearch=null;CommandList=null;CommandScope=null;
         page=next.Id;Heading.Text=next.Title;
         Scroll.ScrollToHome();Page.Children.Clear();HeaderActions.Children.Clear();Feedback.Visibility=Visibility.Collapsed;
+        if(back.Count>0)
+        {
+            var prev=Icon("\uE72B","Back (Alt+Left)",()=>Go(back.Pop(),false),13);
+            prev.Margin=new(0,0,6,0);
+            HeaderActions.Children.Add(prev);
+        }
         next.Render();
     }
     void RefreshPage()
@@ -189,8 +204,12 @@ public partial class Settings : Window
     void General()
     {
         var g=Group(Page,"Launcher");
-        Row(g,"Open "+Brand.Name,Small(app.Shortcut==""?"Set shortcut":FormatKeys(app.Shortcut),()=>Shortcut()),
-            app.Shortcut==app.Config.Shortcut?"":"Preferred shortcut unavailable");
+        string resolvedPreferred=Hotkeys.Resolve(app.Config.Shortcut,app.Config.Hyper);
+        bool matchesPreferred=string.Equals(app.Shortcut,resolvedPreferred,StringComparison.OrdinalIgnoreCase);
+        string shortcutHint=matchesPreferred?"":app.Shortcut==""
+            ?$"{FormatKeys(app.Config.Shortcut)} is in use. Open from the tray or choose another."
+            :$"{FormatKeys(app.Config.Shortcut)} is in use; using {FormatKeys(app.Shortcut)}.";
+        Row(g,"Open "+Brand.Name,Small(app.Shortcut==""?"Set shortcut":FormatKeys(app.Shortcut),()=>Shortcut()),shortcutHint);
         Row(g,"Start in the tray at sign-in",Switch(app.Login,async on=>await Change(async ()=>{
             await Task.Run(()=>Apps.AtLogin(on));app.Login=on;
         },false)));

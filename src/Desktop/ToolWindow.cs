@@ -11,6 +11,7 @@ public class ToolWindow : Window
     private protected readonly StudioFrame Frame;
     readonly List<Button> secondary=[];
     readonly Button more;
+    bool finished;
     protected readonly TextBlock Feedback = new() { TextWrapping = TextWrapping.Wrap, Margin = new(0,8,0,4) };
     protected readonly CancellationTokenSource Stop = new();
     protected ToolWindow(string title,double width = 540)
@@ -38,6 +39,7 @@ public class ToolWindow : Window
         Feedback.FontSize=12;
         Feedback.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
         AutomationProperties.SetLiveSetting(Feedback,AutomationLiveSetting.Polite);
+        Loaded += (_,_) => { if(!finished)Finish(); };
         Closed += (_,_) => Stop.Cancel();
         PreviewKeyDown += (_,e) =>
         {
@@ -94,9 +96,21 @@ public class ToolWindow : Window
         b.Click += async (_,_) =>
         {
             b.IsEnabled=false;
-            try { Feedback.Text=""; await action(); }
+            Feedback.SetResourceReference(TextBlock.ForegroundProperty,"Accent");
+            try
+            {
+                Feedback.Text="";
+                var task=action();
+                if(!task.IsCompleted)Feedback.Text="Working…";
+                await task;
+                if(Feedback.Text=="Working…")Feedback.Text="";
+            }
             catch (OperationCanceledException) { Feedback.Text="Cancelled."; }
-            catch (Exception e) { Feedback.Text=e.Message; }
+            catch (Exception e)
+            {
+                Feedback.SetResourceReference(TextBlock.ForegroundProperty,"Alert");
+                Feedback.Text=e.Message;
+            }
             finally { b.IsEnabled=true; }
         };
         return b;
@@ -109,7 +123,7 @@ public class ToolWindow : Window
     protected void Bar(params Button[] buttons)
     {
         var wrap = Add(new WrapPanel { Margin = new(0,12,0,1),HorizontalAlignment=HorizontalAlignment.Right });
-        var visible=buttons.Where((b,i)=>buttons.Length<=2 || b.IsDefault || i==0 || b.Content?.ToString() is "Use theme" or "Save and enable" or "Run workflow" or "Stop" or "Cancel" or "Close" or "Back").ToArray();
+        var visible=buttons.Where((b,i)=>buttons.Length<=4 || b.IsDefault || i==0 || b.Content?.ToString() is "Use theme" or "Save and enable" or "Run workflow" or "Stop" or "Cancel" or "Close" or "Back").ToArray();
         MoreActions(buttons.Except(visible).ToArray());
         foreach(var b in visible.OrderBy(b=>b.IsDefault?2:b.Content?.ToString() is "Cancel" or "Back"?0:1))
         {
@@ -120,6 +134,8 @@ public class ToolWindow : Window
     protected static string[] Lines(string input) => input.Split(['\n','\r'],StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries);
     protected void Finish()
     {
+        if(finished)return;
+        finished=true;
         Add(Feedback);
         if(Feedback.Text.Length==0)Feedback.Visibility=Visibility.Collapsed;
         var watcher=System.ComponentModel.DependencyPropertyDescriptor.FromProperty(TextBlock.TextProperty,typeof(TextBlock));
@@ -155,8 +171,16 @@ public sealed class CurrencyOptions : ToolWindow
     public CurrencyOptions() : base("Currency rates",490)
     {
         var status = Text("");
-        void ShowRates() => status.Text = AppState.Config.Rates is Rates r ?
-            $"{r.Source} · {r.Date:yyyy-MM-dd} · {r.Values.Count} currencies" : "No currency rates imported.";
+        void ShowRates()
+        {
+            string offlineNote=AppState.Config.Offline?"  ·  Strict offline mode is on (Settings → Privacy)":"";
+            if(AppState.Config.Rates is Rates r)
+            {
+                string stale=(DateTimeOffset.Now-r.Date).TotalDays>3?" · stale":"";
+                status.Text=$"{r.Source} · {r.Date:yyyy-MM-dd}{stale} · {r.Values.Count} currencies{offlineNote}";
+            }
+            else status.Text="No currency rates imported."+offlineNote;
+        }
         ShowRates();
         void Set(Rates? rates)
         {

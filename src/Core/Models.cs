@@ -13,22 +13,36 @@ public enum Kind { App, File, Folder, Command, Answer, Symbol, Link, Note, Clip,
 public enum Operation { Open, Reveal, CopyPath, Pin, Edit, Elevate, CopyFile, Properties, Copy, Execute, Paste, Remove, Preview }
 public record Entry(string Id, Kind Type, string Title, string Target, string Subtitle = "", string? Icon = null, string Source = "local", string? Resolved = null)
 {
-    [JsonIgnore] public Lexeme Key { get; } = new(Title);
+    static readonly Operation[] ActExecute = [Operation.Execute];
+    static readonly Operation[] ActSnippet = [Operation.Paste, Operation.Copy, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActAnswer = [Operation.Copy];
+    static readonly Operation[] ActSymbol = [Operation.Copy, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActOpen = [Operation.Open];
+    static readonly Operation[] ActWebLink = [Operation.Open, Operation.CopyPath];
+    static readonly Operation[] ActLink = [Operation.Open, Operation.CopyPath, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActPackage = [Operation.Open, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActApp = [Operation.Open, Operation.Reveal, Operation.CopyPath, Operation.Pin, Operation.Edit, Operation.Elevate];
+    static readonly Operation[] ActFile = [Operation.Open, Operation.Preview, Operation.Reveal, Operation.CopyFile, Operation.CopyPath, Operation.Properties, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActFolder = [Operation.Open, Operation.Reveal, Operation.CopyFile, Operation.CopyPath, Operation.Properties, Operation.Pin, Operation.Edit];
+    static readonly Operation[] ActCommand = [Operation.Execute, Operation.Pin, Operation.Edit];
+
+    Lexeme? key;
+    [JsonIgnore] public Lexeme Key => key ??= new(Title);
     [JsonIgnore] public Operation[] Actions => Type switch
     {
-        Kind.Command when Id is "start-timer" or "kill" or "ai-prompt" => [Operation.Execute],
-        Kind.Note => [Operation.Execute],
-        Kind.Snippet => [Operation.Paste,Operation.Copy,Operation.Pin,Operation.Edit],
-        Kind.Answer => [Operation.Copy],
-        Kind.Symbol => [Operation.Copy, Operation.Pin, Operation.Edit],
-        Kind.Link when Source.StartsWith("browser:") => [Operation.Open],
-        Kind.Link when Source == "web" => [Operation.Open, Operation.CopyPath],
-        Kind.Link => [Operation.Open, Operation.CopyPath, Operation.Pin, Operation.Edit],
-        Kind.App when Source == "package" => [Operation.Open, Operation.Pin, Operation.Edit],
-        Kind.App => [Operation.Open, Operation.Reveal, Operation.CopyPath, Operation.Pin, Operation.Edit, Operation.Elevate],
-        Kind.File => [Operation.Open, Operation.Preview, Operation.Reveal, Operation.CopyFile, Operation.CopyPath, Operation.Properties, Operation.Pin, Operation.Edit],
-        Kind.Folder => [Operation.Open, Operation.Reveal, Operation.CopyFile, Operation.CopyPath, Operation.Properties, Operation.Pin, Operation.Edit],
-        _ => [Operation.Execute, Operation.Pin, Operation.Edit]
+        Kind.Command when Id is "start-timer" or "kill" or "ai-prompt" => ActExecute,
+        Kind.Note => ActExecute,
+        Kind.Snippet => ActSnippet,
+        Kind.Answer => ActAnswer,
+        Kind.Symbol => ActSymbol,
+        Kind.Link when Source.StartsWith("browser:") => ActOpen,
+        Kind.Link when Source == "web" => ActWebLink,
+        Kind.Link => ActLink,
+        Kind.App when Source == "package" => ActPackage,
+        Kind.App => ActApp,
+        Kind.File => ActFile,
+        Kind.Folder => ActFolder,
+        _ => ActCommand
     };
 }
 public record Match(Entry Item, int Score, int[] Hits);
@@ -56,6 +70,7 @@ public record Preferences
     public string Theme { get; init; } = "Dark";
     public bool Personalize { get; init; } = true;
     public bool Offline { get; init; } = true;
+    public string Distractions { get; init; } = "";
     public Dictionary<string, Binding> Bindings { get; init; } = new();
     public Preferences Update(Entry entry, Binding binding)
     {

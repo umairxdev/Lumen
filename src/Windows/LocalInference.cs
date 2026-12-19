@@ -50,12 +50,13 @@ public static class LocalInference
             catch(Exception e)when(e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException){}
         }
         using var registration=token.Register(End);
+        Task? stdout=null,stderr=null;
         try
         {
             started?.Invoke(worker.Id);
             worker.StandardInput.Close();
-            var stdout=worker.StandardOutput.BaseStream.CopyToAsync(System.IO.Stream.Null);
-            var stderr=worker.StandardError.BaseStream.CopyToAsync(System.IO.Stream.Null);
+            stdout=worker.StandardOutput.BaseStream.CopyToAsync(System.IO.Stream.Null,token);
+            stderr=worker.StandardError.BaseStream.CopyToAsync(System.IO.Stream.Null,token);
             using var wait=CancellationTokenSource.CreateLinkedTokenSource(token);
             wait.CancelAfter(TimeSpan.FromMinutes(2));
             using var client=ChatClient.Client();
@@ -74,12 +75,13 @@ public static class LocalInference
             if(worker.HasExited)throw new IOException("Model process closed.");
             var target=new ModelTarget("worker",model.Name,"lumen-local",addressBase+"/v1/chat/completions");
             await foreach(var text in ChatClient.Stream(target,turns,true,false,secret,token,precise:models.PreciseReplies).ConfigureAwait(false))yield return text;
-            GC.KeepAlive(stdout);GC.KeepAlive(stderr);
         }
         finally
         {
             End();
-            try{await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);}catch(TimeoutException){}
+            try{await worker.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);}catch(Exception){}
+            if(stdout!=null)try{await stdout.WaitAsync(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);}catch(Exception){}
+            if(stderr!=null)try{await stderr.WaitAsync(TimeSpan.FromMilliseconds(200)).ConfigureAwait(false);}catch(Exception){}
         }
     }
 }

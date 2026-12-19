@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Win32;
 
 namespace Lumen.Windows;
@@ -15,6 +16,24 @@ public sealed class AutoClose : IDisposable
     delegate void Callback(nint hook,uint type,nint hwnd,int obj,int child,uint thread,uint time);
     [DllImport("user32")] static extern nint SetWinEventHook(uint first,uint last,nint dll,Callback callback,uint pid,uint tid,uint flags);
     [DllImport("user32")] static extern bool UnhookWinEvent(nint h);
+    [DllImport("kernel32",SetLastError=true)] static extern nint OpenProcess(uint access,bool inherit,int pid);
+    [DllImport("kernel32",SetLastError=true)] static extern bool CloseHandle(nint handle);
+    [DllImport("kernel32",CharSet=CharSet.Unicode,SetLastError=true)] static extern bool QueryFullProcessImageName(nint process,uint flags,StringBuilder name,ref uint size);
+    [DllImport("kernel32",SetLastError=true)] static extern bool GetProcessTimes(nint process,out long created,out long exit,out long kernel,out long user);
+    static (string? Path,long Created) InspectProcess(int pid)
+    {
+        nint handle=OpenProcess(0x1000,false,pid);
+        if(handle==0)return (null,0);
+        try
+        {
+            uint size=1024;
+            var sb=new StringBuilder((int)size);
+            string? path=QueryFullProcessImageName(handle,0,sb,ref size)?sb.ToString():null;
+            long created=GetProcessTimes(handle,out long c,out _,out _,out _)?c:0;
+            return (path,created);
+        }
+        finally { CloseHandle(handle); }
+    }
     public AutoClose(CloseRule[] rules)
     {
         this.rules=rules;
@@ -37,17 +56,26 @@ public sealed class AutoClose : IDisposable
         int old=last;
         last=pid;
         if(old<=4)return;
+        if (pending.Remove(old,out var prior))prior.Cancel();
         using var source=new CancellationTokenSource();
         pending[old]=source;
         try
         {
-            using var p=Process.GetProcessById(old);
-            var path=await Task.Run(()=>p.MainModule?.FileName);
+            var (path,created)=await Task.Run(()=>InspectProcess(old));
             var rule=rules.FirstOrDefault(x=>string.Equals(x.Path,path,StringComparison.OrdinalIgnoreCase));
             if(rule==null || !Eligible(rule.Path) || rule.Minutes is <1 or >1440)return;
             await Task.Delay(TimeSpan.FromMinutes(rule.Minutes),source.Token);
             WindowsManager.GetWindowThreadProcessId(Native.GetForegroundWindow(),out var current);
-            if(current!=old && !p.HasExited && hook!=0) await Task.Run(()=>p.CloseMainWindow());
+            if(current==old || hook==0)return;
+            var (afterPath,afterCreated)=await Task.Run(()=>InspectProcess(old));
+            if(afterCreated==created && string.Equals(afterPath,path,StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Run(()=>
+                {
+                    using var p=Process.GetProcessById(old);
+                    if(!p.HasExited)p.CloseMainWindow();
+                });
+            }
         }
         catch(Exception) { } // Process exited, protected, or no longer eligible.
         finally { if(pending.GetValueOrDefault(old)==source)pending.Remove(old); }

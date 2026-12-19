@@ -4,7 +4,7 @@
            UpgradeCode="5B98166D-F1B4-4852-A7D6-8782B0F20B41"
            Scope="perUser" InstallerVersion="500" Compressed="yes" Language="1033">
     <SummaryInformation Description="Lumen for Windows" />
-    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer Lumen is installed. Back up your data and uninstall that version before rolling back." />
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer Lumen is installed. Back up your data and uninstall that version before rolling back." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
     <Icon Id="Lumen.ico" SourceFile="src\Desktop\Lumen.ico" />
     <Property Id="ARPPRODUCTICON" Value="Lumen.ico" />

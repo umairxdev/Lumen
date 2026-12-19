@@ -42,18 +42,48 @@ public partial class Palette
             Studio.Describe(button,heading+" "+value);
         }
         bool seconds=false;
+        static string FormatSpan(double totalSeconds)
+        {
+            int n=(int)Math.Clamp(totalSeconds,0,int.MaxValue);
+            return n>=86400?$"{n/86400}d {n%86400/3600:00}:{n%3600/60:00}:{n%60:00}":
+                n>=3600?$"{n/3600:00}:{n%3600/60:00}:{n%60:00}":$"{n/60:00}:{n%60:00}";
+        }
         if(app.Config.ClockWidget)
         {
-            var active=app.Events.Where(e=>!e.Scheduled && !e.Done && e.Start>now && !e.PausedSeconds.HasValue).MinBy(e=>e.Start);
-            seconds=active!=null;
-            Add("clock","\uE916",active?.Title??now.ToString("dddd, MMM d"),
-                active==null?now.ToString("t"):(active.Start-now).ToString(active.Start-now>=TimeSpan.FromDays(1)?@"d\d\ hh\:mm\:ss":@"hh\:mm\:ss"));
+            var running=app.Events.Where(e=>!e.Scheduled && !e.Done && e.Start>now && !e.PausedSeconds.HasValue).MinBy(e=>e.Start);
+            var paused=running==null?app.Events.FirstOrDefault(e=>!e.Scheduled && !e.Done && e.PausedSeconds.HasValue):null;
+            if(running!=null)
+            {
+                seconds=true;
+                Add("clock","\uE916",running.Title,FormatSpan(Math.Ceiling((running.Start-now).TotalSeconds)));
+            }
+            else if(paused!=null)
+            {
+                Add("clock","\uE916",paused.Title+"  ·  Paused",FormatSpan(Math.Ceiling(paused.PausedSeconds!.Value)));
+            }
+            else if(app.Stopwatch.IsRunning || app.Stopwatch.Elapsed>TimeSpan.Zero)
+            {
+                seconds=app.Stopwatch.IsRunning;
+                Add("clock","\uE916",app.Stopwatch.IsRunning?"Stopwatch":"Stopwatch  ·  Paused",FormatSpan(Math.Floor(app.Stopwatch.Elapsed.TotalSeconds)));
+            }
+            else Add("clock","\uE916",now.ToString("dddd, MMM d"),now.ToString("t"));
         }
         if(app.Config.AgendaWidget)
         {
-            var next=app.Events.Where(e=>e.Scheduled && !e.Done && e.Start>=now).MinBy(e=>e.Start);
-            Add("calendar","\uE787",next==null?"Calendar":"Up next  ·  "+next.Start.ToLocalTime().ToString("ddd")+", "+next.Start.ToLocalTime().ToString("t"),
-                next?.Title??"No upcoming events");
+            var current=app.Events.FirstOrDefault(e=>e.Scheduled && !e.Done && e.Start<=now && e.Start.AddSeconds(Math.Max(60,e.LengthSeconds))>now);
+            var next=current??app.Events.Where(e=>e.Scheduled && !e.Done && e.Start>=now).MinBy(e=>e.Start);
+            string when="Calendar";
+            if(current!=null) when="Now  ·  ends "+current.Start.AddSeconds(Math.Max(60,current.LengthSeconds)).ToLocalTime().ToString("t");
+            else if(next!=null)
+            {
+                var local=next.Start.ToLocalTime();
+                var today=now.ToLocalTime().Date;
+                when=local.Date==today?"Today  ·  "+local.ToString("t"):
+                    local.Date==today.AddDays(1)?"Tomorrow  ·  "+local.ToString("t"):
+                    (local.Date-today).Days<7?"Up next  ·  "+local.ToString("ddd, t"):
+                    "Up next  ·  "+local.ToString("ddd, MMM d · t");
+            }
+            Add("calendar","\uE787",when,next?.Title??"No upcoming events");
         }
         while(Widgets.Children.Count>count)Widgets.Children.RemoveAt(count);
         widgetTimer.Interval=TimeSpan.FromMilliseconds((seconds?1000:60000-now.Second*1000)-now.Millisecond+10);

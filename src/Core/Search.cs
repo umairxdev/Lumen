@@ -56,14 +56,14 @@ public static class Search
             token.ThrowIfCancellationRequested();
             var setting = prefs.Bindings.GetValueOrDefault(e.Id);
             int score = 0;
-            int[] hits = [];
+            int matchKind = 0, matchPos = 0;
             if (needle.Length > 0)
             {
                 if (needle.Length > 512) continue;
                 if (setting?.Alias is { Length: > 0 } alias && new Lexeme(alias).Text == needle) score = 1500;
                 else
                 {
-                    score = Lexical(e.Key, needle, out hits);
+                    score = LexicalScore(e.Key, needle, out matchKind, out matchPos);
                     if (score == 0) continue;
                 }
                 score -= Math.Min(e.Title.Length, 36);
@@ -82,6 +82,7 @@ public static class Search
                     score += Math.Min(20, setting.Count * 2) + Math.Clamp(30 - (int)((now - setting.Last)/86400), 0, 30);
             }
             if (queue.Count == limit && queue.TryPeek(out _, out var floor) && floor >= score) continue;
+            int[] hits = matchKind == 0 ? [] : BuildHits(e.Key, needle, matchKind, matchPos);
             queue.Enqueue(new(e, score, hits), score);
             if (queue.Count > limit) queue.Dequeue();
         }
@@ -94,41 +95,60 @@ public static class Search
         rows.OrderByDescending(x => x.Score).ThenBy(x => x.Item.Title, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Item.Id,StringComparer.Ordinal).DistinctBy(x => x.Item.Id).Take(limit).ToArray();
 
-    static int Lexical(Lexeme key, string needle, out int[] hits)
+    static int LexicalScore(Lexeme key, string needle, out int kind, out int pos)
     {
-        hits = [];
+        kind = 0;
         var text = key.Text;
         int length = needle.Length;
-        int pos = text.IndexOf(needle, StringComparison.Ordinal);
+        pos = text.IndexOf(needle, StringComparison.Ordinal);
         if (pos >= 0)
         {
-            hits = key.Map[pos..(pos+length)];
+            kind = 1;
             if (pos == 0) return length == text.Length ? 1300 : 1150;
-            return (key.Starts.Contains(pos) ? 1020 : 805) - Math.Min(pos, 24);
+            return (Array.IndexOf(key.Starts, pos) >= 0 ? 1020 : 805) - Math.Min(pos, 24);
         }
         if (length < 2) return 0;
         if (key.Initials.StartsWith(needle, StringComparison.Ordinal))
         {
-            hits = key.Starts[..length].Select(i => key.Map[i]).ToArray();
+            kind = 2;
             return key.Initials.Length == length ? 1100 : 975;
         }
         if (length is >= 3 and <= 32 && text.Length >= length - 1 && OneEdit(needle, text.AsSpan(0, Math.Min(text.Length, length))))
         {
-            hits = key.Map[..Math.Min(text.Length,length)];
+            kind = 3;
             return 710;
         }
         if (length > text.Length) return 0;
-        Span<int> sequence = stackalloc int[length];
         int next = 0;
         for (int i = 0; i < length; i++)
         {
-            pos = text.IndexOf(needle[i],next);
-            if (pos < 0) return 0;
-            sequence[i] = key.Map[pos];
-            next = pos + 1;
+            int p = text.IndexOf(needle[i], next);
+            if (p < 0) return 0;
+            next = p + 1;
         }
-        hits = sequence.ToArray();
+        kind = 4;
         return 525 - Math.Min(120, next - length);
+    }
+    static int[] BuildHits(Lexeme key, string needle, int kind, int pos)
+    {
+        int length = needle.Length;
+        if (kind == 1) return key.Map[pos..(pos + length)];
+        if (kind == 2)
+        {
+            var hits = new int[length];
+            for (int i = 0; i < length; i++) hits[i] = key.Map[key.Starts[i]];
+            return hits;
+        }
+        if (kind == 3) return key.Map[..Math.Min(key.Text.Length, length)];
+        var seq = new int[length];
+        int next = 0;
+        for (int i = 0; i < length; i++)
+        {
+            int p = key.Text.IndexOf(needle[i], next);
+            seq[i] = key.Map[p];
+            next = p + 1;
+        }
+        return seq;
     }
     static bool OneEdit(ReadOnlySpan<char> a, ReadOnlySpan<char> b)
     {

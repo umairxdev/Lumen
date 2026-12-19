@@ -10,11 +10,16 @@ namespace Lumen;
 public partial class Palette : Window
 {
     readonly App app = App.Current;
-    readonly Sta icons = new("Shell icons"), actions = new("Shell actions");
+    readonly Sta icons = new("Shell icons");
+    readonly Lazy<Sta> actionsHost = new(() => new("Shell actions"));
+    Sta actions => actionsHost.Value;
     readonly Dictionary<string, BitmapSource> cache = new();
+    readonly HashSet<string> pendingIcons = [];
     nint previous;
     bool modal, editing, composing, executing, manual;
     long generation;
+    long lastEditStamp;
+    string lastQuery = "";
     CancellationTokenSource search = new();
     Row? actionTarget;
     ActionShelf? paletteActions;
@@ -33,14 +38,16 @@ public partial class Palette : Window
         IsVisibleChanged+=(_,_)=>UpdateWidgets();
         IsVisibleChanged+=(_,_)=> { if (!IsVisible)glass?.Hide(); };
         LocationChanged+=(_,_)=>{ if(IsVisible)glass?.Show(); };
+        DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(()=>{ if(IsVisible){ Fit(Results.Items.Count,Rows.Take(lines).Count(r=>r.Section!="")); glass?.Show(); } });
         TextCompositionManager.AddPreviewTextInputStartHandler(Input, (_, _) => composing = true);
         TextCompositionManager.AddPreviewTextInputHandler(Input, (_, _) => composing = false);
         Input.LostKeyboardFocus += (_, _) => composing = false;
         Results.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) => {topOffset=e.VerticalOffset;FetchIcons();}));
     }
     public void Toggle() { if (modal) return; if (IsVisible) Dismiss(true); else Open(); }
-    Entry[]? warmCatalog;
-    Preferences? warmPreferences;
+    Entry[]? warmCatalog, warmEmptyCatalog;
+    Preferences? warmPreferences, warmEmptyPreferences;
+    Match[]? warmEmptyRows;
     double warmWidth;
     internal Action<string>? Stage;
     public void Open()
@@ -59,14 +66,26 @@ public partial class Palette : Window
             Input.Clear();
             editing = false;
             Prompt.Text = "Search apps and commands…";
-            if (warmCatalog == app.SearchSnapshot() && warmPreferences == app.Config && Width == warmWidth && Results.SelectedIndex == 0)
+            var snap = app.SearchSnapshot();
+            if (warmCatalog == snap && warmPreferences == app.Config && Width == warmWidth && Results.SelectedIndex == 0)
             {
-                search.Dispose();
                 search = new();
                 Fit(Results.Items.Count, Rows.Take(lines).Count(row=>row.Section!=""));
-                UpdateStatus();
+                UpdateStatus(false);
                 ready=generation;
                 FetchIcons();
+            }
+            else if (warmEmptyRows != null && warmEmptyCatalog == snap && warmEmptyPreferences == app.Config)
+            {
+                search = new();
+                var current = ++generation;
+                Prompt.Visibility = Visibility.Visible;
+                warmCatalog = snap;
+                warmPreferences = app.Config;
+                warmWidth = Width;
+                UpdateStatus(false);
+                ShowRows(warmEmptyRows);
+                completeGeneration = current;
             }
             else UpdateResults(true);
             Stage?.Invoke("results");
@@ -96,10 +115,7 @@ public partial class Palette : Window
         Height = 134 + Results.MaxHeight + extra;
         int x = work.Left + (int)((w - Width * scale) / 2);
         int y = work.Top + (int)Math.Max(0, Math.Min(h * Theme.Current.Position / 100.0, h - (Results.MaxHeight + 135 + extra) * scale));
-        var hwnd = new WindowInteropHelper(this).Handle;
-        Native.SetWindowPos(hwnd, 0, x, y, 0, 0, 0x15);
-        Left = x / scale;
-        Top = y / scale;
+        Studio.PositionPhysical(this, x, y, scale);
     }
     void Dismiss(bool restore)
     {
@@ -108,6 +124,28 @@ public partial class Palette : Window
         search.Cancel();
         Hide();
         if (restore && Native.IsWindow(previous)) Native.SetForegroundWindow(previous);
+        if (!app.Exiting) _ = Dispatcher.InvokeAsync(PrewarmEmpty, DispatcherPriority.Background);
+    }
+    void PrewarmEmpty()
+    {
+        if (IsVisible || modal || app.Exiting) return;
+        var snap = app.SearchSnapshot();
+        var prefs = app.Config;
+        if (warmEmptyCatalog == snap && warmEmptyPreferences == prefs && warmEmptyRows != null) return;
+        _ = Task.Run(() =>
+        {
+            var rows = Search.Rank(snap.Concat(Utilities.Symbols).Concat(prefs.Links.Select(l => l.Build("", prefs.Offline)).OfType<Entry>()), "", prefs, default, 12);
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (app.Exiting) return;
+                if (app.SearchSnapshot() == snap && app.Config == prefs)
+                {
+                    warmEmptyCatalog = snap;
+                    warmEmptyPreferences = prefs;
+                    warmEmptyRows = rows;
+                }
+            }, DispatcherPriority.Background);
+        });
     }
     void OnBlur(object? sender, EventArgs e) { if (IsVisible && !modal && !app.Exiting && !measuringVisible) Dismiss(false); }
     void OnClose(object? sender, System.ComponentModel.CancelEventArgs e) { if (!app.Exiting) { e.Cancel = true; Dismiss(true); } }
@@ -137,10 +175,10 @@ public partial class Palette : Window
         HotkeyBadge.Visibility = Width>500 && Input.Text.Length==0 && actionTarget==null && app.Shortcut!="" ? Visibility.Visible : Visibility.Collapsed;
         if(HotkeyBadge.IsVisible || Input.Text.Length==0) HotkeyText.Text = app.Shortcut.Replace("+"," + ");
     }
-    internal void UpdateStatus()
+    internal void UpdateStatus(bool? scoped = null)
     {
         if (actionTarget != null) return;
-        Status.Text = app.IndexState != "" ? app.IndexState : Input.Text.Trim().Length == 0 ? Brand.Name : FileQuery.Parse(Input.Text).Scoped ? "Files" : Brand.Name;
+        Status.Text = app.IndexState != "" ? app.IndexState : Input.Text.Trim().Length == 0 ? Brand.Name : (scoped ?? FileQuery.Parse(Input.Text).Scoped) ? "Files" : Brand.Name;
     }
     internal void RefreshFiles()
     {
@@ -150,15 +188,21 @@ public partial class Palette : Window
     public async void UpdateResults(bool opening = false, bool refresh = false)
     {
         if (!opening && (!IsVisible || modal || paletteActions?.Opened==true)) return;
-        search.Cancel();
-        search.Dispose();
+        var oldSearch = search;
         search = new();
+        try { oldSearch.Cancel(); } catch { }
         var token = search.Token;
         var current = ++generation;
         ready=-1;
         if (!refresh) manual = false;
         else restoreId = selected?.Item.Id;
         string q = Input.Text.Trim();
+        long now = System.Diagnostics.Stopwatch.GetTimestamp();
+        bool typingBurst = !opening && !refresh && q.Length > 1 && lastQuery.Length > 0 &&
+            (q.StartsWith(lastQuery, StringComparison.OrdinalIgnoreCase) || lastQuery.StartsWith(q, StringComparison.OrdinalIgnoreCase)) &&
+            System.Diagnostics.Stopwatch.GetElapsedTime(lastEditStamp, now).TotalMilliseconds < 120;
+        lastEditStamp = now;
+        lastQuery = q;
         Prompt.Visibility = Input.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         warmCatalog = q.Length == 0 ? app.SearchSnapshot() : null;
         warmPreferences = app.Config;
@@ -173,11 +217,13 @@ public partial class Palette : Window
             Empty.Visibility=Visibility.Visible;
             try
             {
+                if (!opening && !refresh) await Task.Delay(80, token);
                 var browser=await Companion.Query(scope,terms,null,token);
                 if(generation!=current || token.IsCancellationRequested)return;
                 Empty.Text="No matching browser items.";
                 ShowRows(browser);
             }
+            catch(OperationCanceledException) { return; }
             catch(Exception e)
             {
                 if(generation!=current || token.IsCancellationRequested)return;
@@ -190,26 +236,34 @@ public partial class Palette : Window
         var items = app.SearchSnapshot();
         var snippets = app.Snippets;
         var prefs = app.Config;
-        UpdateStatus();
+        UpdateStatus(files.Scoped);
         try
         {
             if (q.Length == 0)
             {
-                ShowRows(Search.Rank(items.Concat(Utilities.Symbols).Concat(prefs.Links.Select(l=>l.Build("",prefs.Offline)).OfType<Entry>()), "", prefs, token, 12));
+                var emptyRows = Search.Rank(items.Concat(Utilities.Symbols).Concat(prefs.Links.Select(l=>l.Build("",prefs.Offline)).OfType<Entry>()), "", prefs, token, 12);
+                warmEmptyCatalog = items;
+                warmEmptyPreferences = prefs;
+                warmEmptyRows = emptyRows;
+                ShowRows(emptyRows);
                 return;
             }
             var index = app.Files.Index;
             bool capture = q.StartsWith("note ",StringComparison.OrdinalIgnoreCase) || q.StartsWith("ai ",StringComparison.OrdinalIgnoreCase);
             bool symbols = Input.Text.StartsWith("emoji ",StringComparison.OrdinalIgnoreCase) || Input.Text.StartsWith("symbol ",StringComparison.OrdinalIgnoreCase);
             if (symbols) q = Input.Text;
-            var fileTask = symbols || capture || index==null ? Task.FromResult(new Batch(current,[])) : Task.Run(() =>
+            var fileTask = symbols || capture || index==null ? Task.FromResult(new Batch(current,[])) : Task.Run(async () =>
             {
+                if (typingBurst) await Task.Delay(25, token);
                 try { return new Batch(current,index.Query(files,prefs,token)); }
                 catch (Microsoft.Data.Sqlite.SqliteException) { return new Batch(current,[]); }
             },token);
             var batch = files.Scoped && !capture ? new Batch(current, []) :
                 await Task.Run(() => new Batch(current,LocalResults(items,q,prefs,snippets,token)),token);
             if (batch.Generation != generation || token.IsCancellationRequested) return;
+            if (!fileTask.IsCompleted && !typingBurst && batch.Rows.Count > 0 && !refresh && batch.Rows[0].Score >= 1000)
+                await Task.WhenAny(fileTask, Task.Delay(8, token));
+            if (generation != current || token.IsCancellationRequested) return;
             bool early = !fileTask.IsCompleted && batch.Rows.Count > 0 && !refresh && batch.Rows[0].Score >= 1000;
             if (early) ShowRows(batch.Rows);
             var matches = await fileTask;
@@ -222,6 +276,7 @@ public partial class Palette : Window
             Stage?.Invoke("bound");
         }
         catch (OperationCanceledException) { }
+        catch (Exception) { if (generation == current && !token.IsCancellationRequested) ShowRows([]); }
     }
     void ShowRows(IEnumerable<Match> rows)
     {
@@ -276,8 +331,10 @@ public partial class Palette : Window
             string key = size + "|" + path;
             if (!cache.TryGetValue(key, out var icon))
             {
+                if (!pendingIcons.Add(key)) continue;
                 try { icon = await icons.Run(() => Native.Icon(path, size), token); }
                 catch (Exception) { if (token.IsCancellationRequested) return; continue; }
+                finally { pendingIcons.Remove(key); }
                 if (generation != current || token.IsCancellationRequested) return;
                 if (icon == null) continue;
                 if (cache.Count >= 128) cache.Remove(cache.Keys.First());
@@ -302,7 +359,10 @@ public partial class Palette : Window
                 Primary.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.65,1,TimeSpan.FromMilliseconds(75)));
             AutomationProperties.SetHelpText(Input, selected.Accessible);
             if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
-                UIElementAutomationPeer.CreatePeerForElement(Status)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            {
+                LiveSelection.Text = selected.Accessible;
+                UIElementAutomationPeer.CreatePeerForElement(LiveSelection)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            }
         }
     }
     async void OnKey(object sender, KeyEventArgs e)
@@ -334,6 +394,14 @@ public partial class Palette : Window
                 await Execute(new Row(selected.Match,false,Width,"Copy path", Operation.CopyPath));
             }
             if (e.Key == Key.OemComma) { e.Handled = true; Settings(); }
+            if (e.Key is Key.Home or Key.End && Results.Items.Count > 0)
+            {
+                e.Handled = true;
+                manual = true;
+                Results.SelectedIndex = e.Key == Key.Home ? 0 : Results.Items.Count - 1;
+                Results.ScrollIntoView(Results.SelectedItem);
+                return;
+            }
             if (e.Key is >= Key.D1 and <= Key.D9)
             {
                 e.Handled = true;
@@ -367,8 +435,17 @@ public partial class Palette : Window
                 Results.SelectedIndex = (Results.SelectedIndex + (e.Key == Key.Down ? 1 : -1) + Results.Items.Count) % Results.Items.Count;
                 Results.ScrollIntoView(Results.SelectedItem);
                 break;
+            case Key.PageUp: case Key.PageDown:
+                e.Handled = true;
+                if (Results.Items.Count == 0) return;
+                manual = true;
+                Results.SelectedIndex = Math.Clamp(Results.SelectedIndex + (e.Key == Key.PageDown ? Math.Max(1, lines - 1) : -Math.Max(1, lines - 1)), 0, Results.Items.Count - 1);
+                Results.ScrollIntoView(Results.SelectedItem);
+                break;
             case Key.Escape: e.Handled = true; if (actionTarget != null) Back(); else Dismiss(true); break;
-            case Key.Enter: e.Handled = true; if (selected != null && !e.IsRepeat) await Execute(selected); break;
+            case Key.Enter:
+                if (Keyboard.FocusedElement is Button focused && focused != Gear) return;
+                e.Handled = true; if (selected != null && !e.IsRepeat) await Execute(selected); break;
         }
     }
     void ArmPick(object sender, MouseButtonEventArgs e)
@@ -410,6 +487,6 @@ public partial class Palette : Window
         search.Cancel();
         glass?.Dispose();
         icons.Dispose();
-        actions.Dispose();
+        if (actionsHost.IsValueCreated) actionsHost.Value.Dispose();
     }
 }

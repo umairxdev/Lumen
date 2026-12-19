@@ -109,11 +109,13 @@ internal sealed class McpManager:ToolWindow
         var group=Studio.Group(servers,"Connected programs");
         foreach(var server in AppState.Servers)
         {
-            var button=Studio.Small("Disconnect",async ()=>{
+            Button? button=null;
+            button=Studio.Small("Disconnect",async ()=>{
                 if(MessageBox.Show(this,"Remove access to "+server.Name+" and its tools? The program stays on disk.",Title,
                     MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
+                button!.IsEnabled=false;
                 try{await AppState.SaveServers(AppState.Servers.Where(x=>x.Id!=server.Id).ToArray());Draw();}
-                catch{Feedback.Text="Could not save the change.";}
+                catch{button.IsEnabled=true;Feedback.Text="Could not save the change.";}
             });
             Studio.Row(group,server.Name,button,server.Target+"\n"+string.Join(" · ",server.Tools.Select(t=>t.Name)));
         }

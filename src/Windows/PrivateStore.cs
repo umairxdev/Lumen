@@ -58,6 +58,8 @@ public static class Credentials
         try
         {
             var value=Marshal.PtrToStructure<Credential>(ptr);
+            if(value.Size==0)return "";
+            if(value.Blob==0 || (value.Size&1)!=0 || value.Size>4096)return null;
             return Marshal.PtrToStringUni(value.Blob,(int)value.Size/2);
         }
         finally {CredFree(ptr);}

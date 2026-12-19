@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Lumen.Core;
 
-public sealed record Appearance(string Accent="",int FontSize=14,int RowHeight=40,int Opacity=74,int Position=23,bool Icons=true,bool Motion=false,bool Blur=false,bool Glass=true)
+public sealed record Appearance(string Accent="",int FontSize=14,int RowHeight=40,int Opacity=88,int Position=23,bool Icons=true,bool Motion=false,bool Blur=false,bool Glass=false)
 {
     public static readonly string[] Presets = ["Dark","Graphite","Pine","Dusk","Midnight","Plum","Glacier","Sage","Light","Porcelain","System","High contrast"];
     public bool Valid() => Accent!=null && (Accent=="" || Accent.Length==7 && Accent[0]=='#' && Accent[1..].All(char.IsAsciiHexDigit)) &&

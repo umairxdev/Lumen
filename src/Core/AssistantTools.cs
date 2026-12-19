@@ -67,7 +67,7 @@ public sealed record AssistantTool(string Id,string Name,string Description,Tool
         if(offline || library.SafeMode)yield break;
         foreach(var item in library.Installed.Where(x=>x.Enabled && x.Package.Permissions.Contains("tools")))
             foreach(var command in item.Package.Commands.Where(x=>x.Output=="text"))
-                yield return new($"addon:{item.Folder}/{command.Id}",item.Package.Name+" · "+command.Name,
+                yield return new($"addon:{item.Package.Id}/{command.Id}",item.Package.Name+" · "+command.Name,
                     $"Run trusted {command.Runtime} code with the permissions of your Windows account. {command.File}",ToolEffect.Extension,command.Inputs);
     }
 }
@@ -103,7 +103,13 @@ public static class ToolPlan
     public static ToolStep[] ParseSuggestion(string json,ToolPolicy policy)
     {
         if(json.Length>32768)throw new FormatException("Tool proposal is too large.");
-        using var doc=JsonDocument.Parse(json,new JsonDocumentOptions{MaxDepth=6,AllowDuplicateProperties=false});
+        string trimmed=json.Trim();
+        if(trimmed.StartsWith("```",StringComparison.Ordinal) && trimmed.EndsWith("```",StringComparison.Ordinal))
+        {
+            int nl=trimmed.IndexOf('\n');
+            if(nl>0 && trimmed.Length-3>nl+1) trimmed=trimmed[(nl+1)..^3].Trim();
+        }
+        using var doc=JsonDocument.Parse(trimmed,new JsonDocumentOptions{MaxDepth=6,AllowDuplicateProperties=false});
         var list=doc.RootElement;
         if(list.ValueKind!=JsonValueKind.Array || list.GetArrayLength() is <1 or >MaxSteps)
             throw new FormatException("Expected a short list of read-only steps.");
