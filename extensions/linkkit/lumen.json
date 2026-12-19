@@ -1,0 +1,12 @@
+{
+  "Api": 1, "Id": "linkkit", "Name": "Link Kit", "Version": "1.0", "MinimumApp": "0.1.0",
+  "Permissions": ["unrestricted","tools"],
+  "Commands": [
+    {"Id":"clean","Name":"Clean Link and Format Markdown","Runtime":"powershell","File":"clean.ps1","Timeout":10,
+      "Inputs":[{"Name":"url","Label":"Web address","Required":true},{"Name":"title","Label":"Link title"}],
+      "Output":"list","Icon":"text","Actions":["copy","paste"]},
+    {"Id":"strip","Name":"Remove URL Tracking","Runtime":"powershell","File":"clean.ps1","Timeout":10,
+      "Inputs":[{"Name":"url","Label":"Web address","Required":true}],
+      "Output":"text","Icon":"text","Actions":["copy","paste"]}
+  ]
+}

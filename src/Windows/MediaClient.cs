@@ -1,0 +1,62 @@
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+
+namespace Lumen.Windows;
+
+public static class MediaClient
+{
+    public static string Executable
+    {
+        get
+        {
+            var portable=Path.Combine(AppContext.BaseDirectory,"Lumen.Media.exe");
+            return File.Exists(portable)?portable:Path.Combine(AppContext.BaseDirectory,"Media","Lumen.Media.exe");
+        }
+    }
+    public static async Task<byte[]> Run(string mode,byte[] bytes,CancellationToken token,int page=0,string? executable=null)
+    {
+        if(bytes.Length>64*1024*1024) throw new InvalidDataException("Media exceeds the 64 MB safety bound.");
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(12));
+        var cancel=deadline.Token;
+        var info=new ProcessStartInfo(executable??Executable)
+        {
+            UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true
+        };
+        info.ArgumentList.Add(mode);
+        info.ArgumentList.Add(page.ToString());
+        using var worker=Process.Start(info) ?? throw new InvalidOperationException("Media worker unavailable.");
+        using var stop=cancel.Register(() =>
+        {
+            try { if(!worker.HasExited)worker.Kill(); } catch(InvalidOperationException){ }
+        });
+        try
+        {
+            using var output=new MemoryStream();
+            var read=worker.StandardOutput.BaseStream.CopyToAsync(output,cancel);
+            await worker.StandardInput.BaseStream.WriteAsync(bytes,cancel);
+            worker.StandardInput.Close();
+            await worker.WaitForExitAsync(cancel);
+            await read;
+            if(worker.ExitCode!=0)
+                throw new InvalidDataException(mode.StartsWith("spotify-") ? worker.ExitCode==9 ? "Play a track in the Spotify desktop app first.":"Spotify or Windows declined that operation." : worker.ExitCode==7 ? "Install a Windows OCR language pack first.":"Unable to decode this file.");
+            return output.ToArray();
+        }
+        catch(Exception) when(cancel.IsCancellationRequested)
+        {
+            token.ThrowIfCancellationRequested();
+            throw new TimeoutException("Media processing timed out.");
+        }
+    }
+    public static async Task<byte[]> Read(string path,int maxBytes,CancellationToken token)
+    {
+        if(!Apps.Local(path) || (File.GetAttributes(path)&(FileAttributes.ReparsePoint|FileAttributes.Offline))!=0)
+            throw new InvalidOperationException("Preview needs a local, available file.");
+        await using var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete,32768,true);
+        if(stream.Length>maxBytes)throw new InvalidDataException("Preview skipped because the file is too large.");
+        var data=new byte[stream.Length];
+        await stream.ReadExactlyAsync(data,token);
+        return data;
+    }
+}

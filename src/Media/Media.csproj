@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <IncludeWindowsSDKRefFrameworkReferences>false</IncludeWindowsSDKRefFrameworkReferences>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Generated code predates nullable references. Our source files opt in. -->
+    <Nullable>disable</Nullable>
+    <CsWinRTWindowsMetadata>&quot;$(NuGetPackageRoot)microsoft.windows.sdk.net.ref\10.0.19041.57\winmd&quot;</CsWinRTWindowsMetadata>
+    <AssemblyName>Lumen.Media</AssemblyName>
+  </PropertyGroup>
+  <Import Project="Projection.props" />
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.CsWinRT" Version="2.3.1" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+</Project>

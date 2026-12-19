@@ -1,0 +1,8 @@
+{
+  "Api": 1, "Id": "myExtension", "Name": "My Extension", "Version": "1.0",
+  "MinimumApp": "0.1.0", "Permissions": ["unrestricted"],
+  "Commands": [
+    {"Id":"main","Name":"Echo Input","Runtime":"python","File":"main.py","Timeout":10,
+      "Inputs":[{"Name":"text","Label":"Text","Required":true}],"Actions":["copy"]}
+  ]
+}

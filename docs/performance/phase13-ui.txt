@@ -1,0 +1,41 @@
+﻿open n=200 invalid=0 median=33.247 p95=78.137 p99=143.56 worst=180.899
+mixed n=563 invalid=0 median=8.535 p95=56.634 p99=106.487 worst=408.531
+file n=437 invalid=0 median=13.179 p95=68.535 p99=100.067 worst=180.538
+open n=200 invalid=0 median=6.269 p95=16.244 p99=30.153 worst=49.295
+mixed n=563 invalid=0 median=9.098 p95=57.687 p99=129.185 worst=154.868
+file n=437 invalid=0 median=11.628 p95=73.533 p99=112.059 worst=152.727
+open n=200 invalid=0 median=12.706 p95=24.766 p99=31.199 worst=36.76
+mixed n=563 invalid=0 median=19.983 p95=65.746 p99=97.296 worst=153.282
+file n=437 invalid=0 median=23.663 p95=64.171 p99=76.876 worst=145.218
+open n=200 invalid=0 median=8.593 p95=26.813 p99=40.224 worst=57.203
+mixed n=563 invalid=0 median=7.081 p95=38.415 p99=76.011 worst=144.232
+file n=437 invalid=0 median=10.285 p95=41.196 p99=77.271 worst=101.832
+open n=200 invalid=0 median=6.797 p95=25.947 p99=38.062 worst=45.094
+mixed n=563 invalid=0 median=7.1 p95=37.459 p99=67.342 worst=91.798
+file n=437 invalid=0 median=11.036 p95=37.69 p99=73.547 worst=112.378
+open n=200 invalid=0 median=11.956 p95=56.772 p99=76.846 worst=91.368
+mixed n=563 invalid=0 median=14.219 p95=80.559 p99=162.389 worst=423.969
+file n=437 invalid=0 median=19.392 p95=82.434 p99=157.148 worst=287.4
+open n=500 invalid=0 median=6.186 p95=11.713 p99=16.376 worst=30.898
+hidden n=300 invalid=0 median=1019.16 p95=1086.76 p99=1196.61 worst=1270.05
+
+Property               Average   Maximum
+--------               -------   -------
+privateWS          52191805.44  60657664
+privateBytes       124220620.8 126468096
+cpu          0.171509333333333    0.8637
+handles                 970.55       980
+threads                  26.39        32
+
+
+visible n=300 invalid=0 median=1024.38 p95=1118.7 p99=1226.25 worst=1500.04
+
+Property               Average   Maximum
+--------               -------   -------
+privateWS     41537235.6266667  45158400
+privateBytes  124468893.013333 127336448
+cpu          0.292876666666666    1.2446
+handles       975.023333333333       983
+threads                  26.49        29
+
+

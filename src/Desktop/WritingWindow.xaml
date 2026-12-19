@@ -1,0 +1,116 @@
+<Window x:Class="Lumen.WritingWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" ShowInTaskbar="False" Topmost="True"
+ Width="793" Height="581" MinWidth="522" MinHeight="410" WindowStartupLocation="CenterScreen" PreviewKeyDown="Keys">
+ <Window.Resources>
+  <Style x:Key="ChatIcon" TargetType="Button" BasedOn="{StaticResource QuietButton}">
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets"/><Setter Property="Padding" Value="7,4"/>
+   <Setter Property="Height" Value="30"/><Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style x:Key="Output" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+   <Setter Property="IsReadOnly" Value="True"/><Setter Property="TextWrapping" Value="Wrap"/>
+   <Setter Property="BorderThickness" Value="0"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+   <Setter Property="Background" Value="Transparent"/><Setter Property="VerticalScrollBarVisibility" Value="Disabled"/>
+   <Setter Property="Padding" Value="0,4"/><Setter Property="FontSize" Value="15"/><Setter Property="TextBlock.LineHeight" Value="23"/>
+  </Style>
+  <Style x:Key="ChatChoice" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+   <Setter Property="FontSize" Value="12.5"/><Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+ </Window.Resources>
+ <Grid x:Name="Host">
+  <DockPanel>
+   <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource GlassRule}">
+    <DockPanel Name="Toolbar" Background="Transparent" Height="53" Margin="12,0,12,0">
+     <Button Style="{StaticResource ChatIcon}" Content="&#xE72B;" ToolTip="Back (Esc)" AutomationProperties.Name="Back" Click="Back"/>
+     <TextBlock x:Name="Heading" FontSize="15" Margin="8,0,9,0" FontWeight="SemiBold" VerticalAlignment="Center"/>
+     <Button Style="{StaticResource ChatIcon}" Content="&#xE710;" DockPanel.Dock="Right" ToolTip="New chat (Ctrl+N)" AutomationProperties.Name="New chat" Click="New"/>
+     <Button Style="{StaticResource ChatIcon}" Content="&#xE81C;" DockPanel.Dock="Right" ToolTip="Saved chats (Ctrl+H)" AutomationProperties.Name="Saved chats" Click="History"/>
+     <Grid Name="Selectors" DockPanel.Dock="Right" MaxWidth="355" VerticalAlignment="Center" Margin="3,0,8,0">
+      <ComboBox x:Name="Model" DisplayMemberPath="Label" Style="{StaticResource ChatChoice}" MinWidth="155" AutomationProperties.Name="AI model"/>
+      <TextBlock x:Name="ChooseModel" Text="Choose a model" Style="{StaticResource Caption}" IsHitTestVisible="False" Margin="10,0,26,0"/>
+     </Grid>
+     <Button x:Name="Project" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource Muted}" Click="ProjectClick"/>
+    </DockPanel>
+   </Border>
+   <Border DockPanel.Dock="Bottom" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Hairline}">
+    <DockPanel Margin="19,0,12,0" Height="37">
+     <Button DockPanel.Dock="Right" Click="ActionClick" Style="{StaticResource QuietButton}" AutomationProperties.Name="Chat actions (Ctrl+K)">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Text="Actions" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" FontSize="12"/>
+       <Border Background="{DynamicResource GlassKey}" CornerRadius="4" Padding="5,1" Margin="7,0,0,0"><TextBlock Text="Ctrl" FontSize="11" Foreground="{DynamicResource Muted}"/></Border>
+       <Border Background="{DynamicResource GlassKey}" CornerRadius="4" Padding="5,1" Margin="3,0,0,0"><TextBlock Text="K" FontSize="11" Foreground="{DynamicResource Muted}"/></Border>
+      </StackPanel>
+     </Button>
+     <Button x:Name="Insert" Content="Insert…" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" FontSize="12" Click="InsertClick" Visibility="Collapsed"/>
+     <Button x:Name="CopyAnswer" Content="Copy" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" FontSize="12" Click="Copy" Visibility="Collapsed"/>
+     <TextBlock x:Name="Status" Style="{StaticResource Caption}" AutomationProperties.LiveSetting="Polite" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+    </DockPanel>
+   </Border>
+   <Border DockPanel.Dock="Bottom" Margin="16,8,16,13" CornerRadius="12" Padding="9,5,9,7" Background="{DynamicResource Inset}" BorderThickness="1">
+    <Border.Style>
+     <Style TargetType="Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource GlassRule}"/>
+      <Style.Triggers>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SelectionEdge}"/></Trigger>
+      </Style.Triggers>
+     </Style>
+    </Border.Style>
+    <DockPanel>
+     <DockPanel DockPanel.Dock="Bottom">
+      <Button x:Name="Send" Content="&#xE74A;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Width="33" Height="30" FontSize="14" Padding="0" ToolTip="Send (Ctrl+Enter)" AutomationProperties.Name="Send (Ctrl+Enter)" DockPanel.Dock="Right" Click="Submit" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"/>
+      <Button x:Name="Abort" Content="Stop" DockPanel.Dock="Right" Visibility="Collapsed" Click="CancelRun"/>
+      <StackPanel Name="InputTools" Orientation="Horizontal">
+       <Button Style="{StaticResource ChatIcon}" Content="&#xE723;" ToolTip="Attach context (Ctrl+O)" AutomationProperties.Name="Attach context" Click="Attach"/>
+       <ComboBox x:Name="Preset" DisplayMemberPath="Name" Style="{StaticResource ChatChoice}" MaxWidth="162" AutomationProperties.Name="Writing prompt"/>
+       <Button x:Name="ContextChip" Style="{StaticResource QuietButton}" FontSize="12" Visibility="Collapsed" Click="ContextClick" Foreground="{DynamicResource Accent}"/>
+      </StackPanel>
+      <TextBlock x:Name="Destination" Style="{StaticResource Caption}" Margin="8,0,12,0" TextAlignment="Right" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+     </DockPanel>
+     <Grid Name="Composer">
+      <TextBox Name="Input" AcceptsReturn="True" MinLines="2" MaxLines="5" TextWrapping="Wrap" CaretBrush="{DynamicResource Accent}" Background="Transparent" BorderThickness="0" FontSize="15" Padding="6,6,5,4" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Message"/>
+      <TextBlock x:Name="Placeholder" Margin="10,7,10,0" IsHitTestVisible="False" Foreground="{DynamicResource Muted}" FontSize="15" Text="Ask anything or paste text to work on…"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+   <DockPanel x:Name="Comparison" DockPanel.Dock="Top" Margin="20,9,18,0" Visibility="Collapsed">
+    <Button Style="{StaticResource ChatIcon}" Content="&#xE711;" DockPanel.Dock="Right" Click="CompareClick" ToolTip="Stop comparing" AutomationProperties.Name="Stop comparing"/>
+    <TextBlock Text="Compare with" Style="{StaticResource Caption}" Margin="0,0,8,0"/>
+    <ComboBox x:Name="Other" DisplayMemberPath="Label" Style="{StaticResource ChatChoice}" HorizontalAlignment="Left" AutomationProperties.Name="Comparison model"/>
+   </DockPanel>
+   <Grid>
+    <ScrollViewer Name="Transcript" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="22,5,12,0">
+     <StackPanel Margin="2,0,13,0">
+      <StackPanel x:Name="Earlier"/>
+      <Grid x:Name="AnswerArea" Margin="0,12,0,6">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Name="ComparisonColumn" Width="0"/></Grid.ColumnDefinitions>
+       <StackPanel>
+        <TextBlock Name="FirstLabel" Style="{StaticResource Caption}" Foreground="{DynamicResource Accent}"/>
+        <TextBox x:Name="Answer" Style="{StaticResource Output}" AutomationProperties.Name="Answer"/>
+       </StackPanel>
+       <Border Name="OtherPane" Grid.Column="1" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource GlassRule}" Padding="15,0,0,0" Margin="10,0,0,0" Visibility="Collapsed">
+        <StackPanel>
+         <TextBlock Name="OtherLabel" Style="{StaticResource Caption}" Foreground="{DynamicResource Accent}"/>
+         <TextBox x:Name="OtherAnswer" Style="{StaticResource Output}" AutomationProperties.Name="Comparison answer"/>
+         <Button x:Name="UseCompared" Style="{StaticResource QuietButton}" HorizontalAlignment="Left" Content="Use this answer" Click="UseOther" Visibility="Collapsed"/>
+        </StackPanel>
+       </Border>
+      </Grid>
+     </StackPanel>
+    </ScrollViewer>
+    <StackPanel Name="Setup" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Margin="18,3">
+     <TextBlock Text="&#xE945;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Foreground="{DynamicResource Accent}" FontSize="24" HorizontalAlignment="Center"/>
+     <TextBlock x:Name="SetupTitle" Text="Connect a model" HorizontalAlignment="Center" FontSize="19" FontWeight="SemiBold" Margin="0,10,0,0"/>
+     <TextBlock x:Name="SetupHint" Foreground="{DynamicResource Muted}" FontSize="13" LineHeight="19" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,14"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+      <Button x:Name="SetupButton" Content="Set up local AI" Click="ModelsClick" Margin="0,0,6,0"/>
+      <Button x:Name="OllamaButton" Content="Check Ollama" Style="{StaticResource QuietButton}" Click="OllamaClick" ToolTip="Check for installed models on this PC"/>
+     </StackPanel>
+    </StackPanel>
+   </Grid>
+  </DockPanel>
+ </Grid>
+</Window>

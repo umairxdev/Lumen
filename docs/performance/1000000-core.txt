@@ -1,0 +1,9 @@
+﻿run 1 mixed n=563 p50=1.490 p95=6.423 p99=18.703 max=22.419 ms
+run 1 file n=437 p50=3.095 p95=9.538 p99=19.363 max=22.237 ms
+0 failures
+run 2 mixed n=563 p50=1.297 p95=6.176 p99=17.305 max=21.002 ms
+run 2 file n=437 p50=2.802 p95=7.737 p99=17.937 max=20.276 ms
+0 failures
+run 3 mixed n=563 p50=1.296 p95=7.017 p99=18.058 max=19.942 ms
+run 3 file n=437 p50=2.862 p95=8.677 p99=18.087 max=19.958 ms
+0 failures

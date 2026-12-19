@@ -1,0 +1,58 @@
+# Exercise Windows Installer only on a disposable GitHub-hosted Windows runner.
+$ErrorActionPreference='Stop'
+if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
+    throw 'Registration testing is restricted to a clean GitHub-hosted runner. Use ./build.ps1 verify for local extraction tests.'
+}
+Set-Location (Resolve-Path -LiteralPath "$PSScriptRoot/..")
+$env:LIB=''
+$profilePath=Join-Path $env:LOCALAPPDATA 'Lumen'
+$app=Join-Path $env:LOCALAPPDATA 'Programs\Lumen'
+$start=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)) 'Lumen.lnk'
+$key='HKCU:\Software\Lumen\Installer'
+foreach($path in $app,$start,$profilePath,$key){
+    if(Test-Path -LiteralPath $path){throw "This test requires a fresh user. $path already exists."}
+}
+$release=(Resolve-Path -LiteralPath artifacts/release).Path
+$manifest=Get-Content -Raw -LiteralPath "$release\files\release.json" | ConvertFrom-Json
+$current="$release\files\Lumen-$($manifest.version)-win-x64.msi"
+$prior="$release\upgrade-fixture.msi"
+# The same payload under an older installer version isolates MSI replacement from app migrations.
+& ./scripts/installer.ps1 "$release\app" $prior '0.0.1'
+function Invoke-LumenInstaller([string]$package,[string]$label,[string]$operation='/i'){
+    $log="$release\$label.log"
+    $p=Start-Process msiexec.exe -ArgumentList ('{0} "{1}" /qn /norestart /L*v "{2}"' -f $operation,$package,$log) -WindowStyle Hidden -Wait -PassThru
+    if($p.ExitCode){
+        Get-Content -LiteralPath $log -Tail 24
+        throw "msiexec failed in $label with $($p.ExitCode)"
+    }
+}
+function Test-LumenRegistration([string]$version){
+    if(!(Test-Path -LiteralPath "$app\Lumen.exe") -or !(Test-Path -LiteralPath $start)){throw 'Missing executable or Start shortcut.'}
+    $link=(New-Object -ComObject WScript.Shell).CreateShortcut($start)
+    if($link.TargetPath -ne "$app\Lumen.exe" -or $link.Arguments){throw 'Unexpected Start shortcut target.'}
+    $registration=@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Lumen')
+    if($registration.Count -ne 1 -or $registration[0].DisplayVersion -ne $version){throw 'Expected one per-user registration.'}
+}
+$installed=$null
+try {
+    Invoke-LumenInstaller $prior 'install'
+    $installed=$prior
+    Test-LumenRegistration '0.0.1'
+    [void][IO.Directory]::CreateDirectory($profilePath)
+    $marker=[Guid]::NewGuid().ToString('N')
+    [IO.File]::WriteAllText("$profilePath\fixture.txt",$marker)
+    Invoke-LumenInstaller $current 'upgrade'
+    $installed=$current
+    Test-LumenRegistration $manifest.version
+    if([IO.File]::ReadAllText("$profilePath\fixture.txt") -cne $marker){throw 'The upgrade changed user data.'}
+    $env:LUMEN_TEST_HOME=(New-Item -ItemType Directory "$release\installed-profile").FullName
+    & ./scripts/isolated.ps1 "$app\Lumen.exe" '--smoke'
+    if(!(Select-String -Quiet -LiteralPath "$env:LUMEN_TEST_HOME\smoke.txt" -SimpleMatch 'PASS no capture on a clean install')){throw 'Incomplete installed startup check.'}
+} finally {
+    if($installed){Invoke-LumenInstaller $installed 'remove' '/x'}
+}
+foreach($path in $app,$start,$key){
+    if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
+}
+if([IO.File]::ReadAllText("$profilePath\fixture.txt") -cne $marker){throw 'Uninstall changed user data.'}
+Write-Host 'PASS registration, version replacement, installed offline launch, uninstall and data preservation'

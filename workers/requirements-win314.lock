@@ -1,0 +1,6 @@
+# CPython 3.14 x64 on Windows. Hashes match wheels published on PyPI.
+ctranslate2==4.9.3 --hash=sha256:ed1d14a7ccdedcb2776b2e6a12753adb20daa48e971f4cb382e1848b5b1e9bcd
+sentencepiece==0.2.1 --hash=sha256:881b2e44b14fc19feade3cbed314be37de639fc415375cefaa5bc81a4be137fd
+py3langid==0.4.0 --hash=sha256:c25bd038147951ba3a89efe9ec12cc7d2116cb6f311ff8af84ade398a8bc0616
+numpy==2.5.5 --hash=sha256:20145b11776d2f7570cd61351b156a51d3a341822282095baa819d87272bc710
+pyyaml==6.0.5 --hash=sha256:141dbb7ddd9207ca020721adc8e4ab8ace1e05303a9c92d0d22f1a40201d30e1

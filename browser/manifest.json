@@ -1,0 +1,11 @@
+{
+ "manifest_version": 3,
+ "name": "Lumen companion",
+ "version": "0.1.0",
+ "description": "Search selected browser sources from your local Windows palette.",
+ "incognito": "not_allowed",
+ "permissions": ["nativeMessaging"],
+ "optional_permissions": ["tabs","bookmarks","history"],
+ "action": {"default_popup": "access.html"},
+ "background": {"service_worker": "worker.js"}
+}

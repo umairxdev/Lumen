@@ -1,0 +1,11 @@
+{
+  "Api": 1, "Id": "kitchen", "Name": "Text Kitchen", "Version": "1.0", "MinimumApp": "0.1.0",
+  "Permissions": ["unrestricted","tools"],
+  "Settings": [{"Name":"greeting","Label":"Greeting","Default":"Hello"}],
+  "Commands": [
+    {"Id":"greet","Name":"Say Hello","Runtime":"powershell","File":"greet.ps1","Timeout":10,
+      "Inputs":[{"Name":"name","Label":"Name","Default":"World","Required":true}],"Icon":"text","Actions":["copy","paste"]},
+    {"Id":"cases","Name":"Change Letter Case","Runtime":"powershell","File":"cases.ps1","Timeout":10,
+      "Inputs":[{"Name":"value","Label":"Text","Required":true}],"Output":"list","Icon":"text","Actions":["copy","paste"]}
+  ]
+}

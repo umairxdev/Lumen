@@ -1,0 +1,42 @@
+﻿open n=200 invalid=0 median=18.382 p95=41.093 p99=59.871 worst=106.521
+mixed n=563 invalid=0 median=10.267 p95=44.096 p99=110.043 worst=310.454
+file n=437 invalid=0 median=10.813 p95=43.535 p99=105.749 worst=189.447
+open n=200 invalid=0 median=14.035 p95=48.212 p99=57.05 worst=85.833
+mixed n=563 invalid=0 median=11.677 p95=48.249 p99=78.985 worst=147.59
+file n=437 invalid=0 median=12.821 p95=46.473 p99=68.217 worst=94.97
+open n=200 invalid=0 median=6.946 p95=17.086 p99=24.416 worst=46.247
+mixed n=563 invalid=0 median=11.47 p95=37.906 p99=53.645 worst=109.289
+file n=437 invalid=0 median=13.311 p95=40.413 p99=60.364 worst=121.967
+open n=200 invalid=0 median=9.88 p95=27.368 p99=40.775 worst=43.17
+mixed n=563 invalid=0 median=14.531 p95=64.095 p99=99.694 worst=213.367
+file n=437 invalid=0 median=18.202 p95=55.266 p99=117.032 worst=143.671
+open n=200 invalid=0 median=7.418 p95=24.205 p99=37.794 worst=38.607
+mixed n=563 invalid=0 median=10.229 p95=45.899 p99=71.704 worst=112.198
+file n=437 invalid=0 median=11.444 p95=44.435 p99=69.539 worst=127.201
+open n=200 invalid=0 median=8.607 p95=26.332 p99=63.436 worst=124.965
+mixed n=563 invalid=0 median=14.653 p95=48.94 p99=77.04 worst=112.751
+file n=437 invalid=0 median=17.847 p95=53.212 p99=71.853 worst=81.079
+open n=500 invalid=0 median=7.877 p95=24.225 p99=36.192 worst=50.61
+open n=500 invalid=0 median=7.877 p95=24.225 p99=36.192 worst=50.61
+hidden n=300 invalid=0 median=1017.62 p95=1035.81 p99=1051.05 worst=1103.69
+
+Property                Average   Maximum
+--------                -------   -------
+privateWS      59409148.5866667  60026880
+privateBytes   123261105.493333 125485056
+cpu          0.0975976666666667    0.4955
+handles        968.486666666667       980
+threads        26.2533333333333        32
+
+
+visible n=300 invalid=0 median=1013.33 p95=1036.94 p99=1070.23 worst=1123.09
+
+Property              Average   Maximum
+--------              -------   -------
+privateWS    56611252.9066667  61186048
+privateBytes     124555386.88 125259776
+cpu                  0.176044    1.1088
+handles                969.86       975
+threads      26.4066666666667        28
+
+

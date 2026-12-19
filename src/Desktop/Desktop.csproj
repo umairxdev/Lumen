@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Lumen</AssemblyName>
+    <RootNamespace>Lumen</RootNamespace>
+    <ApplicationIcon>Lumen.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup><ProjectReference Include="../Windows/Windows.csproj" /></ItemGroup>
+  <ItemGroup>
+    <Resource Include="Lumen.ico" />
+    <Content Include="../../workers/*" Link="workers/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="CopyMedia" AfterTargets="Build" Condition="'$(RuntimeIdentifier)' == ''">
+    <ItemGroup><Worker Include="../Media/bin/$(Configuration)/net10.0-windows10.0.19041.0/**/*" /></ItemGroup>
+    <Copy SourceFiles="@(Worker)" DestinationFolder="$(OutDir)Media/%(RecursiveDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

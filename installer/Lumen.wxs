@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Lumen" Manufacturer="Lumen contributors" Version="$(var.ProductVersion)"
+           UpgradeCode="5B98166D-F1B4-4852-A7D6-8782B0F20B41"
+           Scope="perUser" InstallerVersion="500" Compressed="yes" Language="1033">
+    <SummaryInformation Description="Lumen for Windows" />
+    <MajorUpgrade Schedule="afterInstallInitialize" DowngradeErrorMessage="A newer Lumen is installed. Back up your data and uninstall that version before rolling back." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+    <Icon Id="Lumen.ico" SourceFile="src\Desktop\Lumen.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Lumen.ico" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="LUMENWINDOWSBUILD">
+      <RegistrySearch Id="WindowsBuild" Root="HKLM" Key="SOFTWARE\Microsoft\Windows NT\CurrentVersion" Name="CurrentBuildNumber" Type="raw" Bitness="always64" />
+    </Property>
+    <Launch Condition="Installed OR (VersionNT64 AND LUMENWINDOWSBUILD AND 19041 &lt;= LUMENWINDOWSBUILD)" Message="Lumen requires Windows 10 version 2004 or newer (64-bit)." />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserPrograms" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="Lumen" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="StartupFolder" />
+    <!-- Only remove the installed edition's optional link on a full uninstall. -->
+    <SetProperty Id="CleanupLogin" Value="[StartupFolder]" Before="RemoveFiles" Sequence="execute"
+                 Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Component Id="LumenStart" Guid="DB0F55B7-46F4-47F7-996D-DD372B09054C">
+        <Shortcut Id="LumenShortcut" Name="Lumen" Target="[INSTALLFOLDER]Lumen.exe" WorkingDirectory="INSTALLFOLDER" Description="Search apps, files and commands" Icon="Lumen.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Lumen\Installer" Name="Start" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFile Id="RemoveLumenStartup" Name="Lumen sign-in.lnk" Property="CleanupLogin" On="uninstall" />
+        <RemoveFolder Id="RemoveEmptyUserPrograms" Directory="UserPrograms" On="uninstall" />
+      </Component>
+    </StandardDirectory>
+    <Feature Id="Lumen" Title="Lumen" Level="1">
+      <ComponentRef Id="LumenStart" />
+      <ComponentGroupRef Id="Payload" />
+    </Feature>
+  </Package>
+</Wix>

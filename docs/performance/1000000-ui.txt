@@ -1,0 +1,9 @@
+﻿open n=200 invalid=0 median=30.256 p95=53.874 p99=73.695 worst=85.428
+mixed n=563 invalid=0 median=17.033 p95=48.011 p99=70.969 worst=88.338
+file n=437 invalid=0 median=20.223 p95=52.165 p99=72.108 worst=87.909
+open n=200 invalid=0 median=29.174 p95=47.411 p99=58.379 worst=72.564
+mixed n=563 invalid=0 median=16.725 p95=44.467 p99=65.83 worst=86.675
+file n=437 invalid=0 median=19.947 p95=46.319 p99=70.384 worst=92.525
+open n=200 invalid=0 median=24.623 p95=42.479 p99=50.19 worst=67.561
+mixed n=563 invalid=0 median=10.774 p95=26.564 p99=46.144 worst=55.146
+file n=437 invalid=0 median=13.36 p95=26.032 p99=43.725 worst=49.208

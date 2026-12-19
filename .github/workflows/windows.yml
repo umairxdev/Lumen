@@ -1,0 +1,57 @@
+name: Windows preview
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: windows-2025
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: powershell
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_GENERATE_ASPNET_CERTIFICATE: "false"
+      LUMEN_ISOLATED_UI: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - name: Restore locked dependencies
+        run: ./build.ps1 restore
+      - name: Build and test Windows, SQLite, media and MCP
+        run: |
+          $env:LUMEN_TEST_PYTHON=(Get-Command python.exe).Source
+          ./build.ps1 test
+      - name: Browser companion permissions and commands
+        run: node tests/browser.mjs
+      - name: Render and test isolated WPF windows
+        run: ./build.ps1 gallery
+      - name: Prepare unsigned packages
+        run: |
+          dotnet tool install wix --version 5.0.2 --tool-path .tools/wix --allow-roll-forward
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          ./build.ps1 package
+      - name: Verify checksums, payloads, offline and safe-mode startup
+        run: |
+          ./build.ps1 restore
+          ./build.ps1 verify
+      - name: Check installation, major upgrade and removal on the disposable runner
+        run: ./scripts/check-install.ps1
+      - name: Check lock files stay unchanged
+        run: git diff --exit-code -- ':(glob)**/packages.lock.json'

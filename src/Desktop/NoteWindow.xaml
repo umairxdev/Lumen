@@ -1,0 +1,69 @@
+<Window x:Class="Lumen.NoteWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" WindowStartupLocation="CenterScreen"
+ Width="900" Height="610" MinHeight="330" MinWidth="396" TextOptions.TextFormattingMode="Display">
+ <Window.Resources>
+  <DataTemplate x:Key="NoteCard">
+   <StackPanel Margin="2,2">
+    <DockPanel>
+     <TextBlock Name="Pinned" Text="&#xE718;" FontFamily="Segoe MDL2 Assets" FontSize="11" Margin="6,1,0,0" DockPanel.Dock="Right" Foreground="{DynamicResource Accent}" VerticalAlignment="Center"/>
+     <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+    <DockPanel Margin="0,4,0,0">
+     <TextBlock Text="{Binding Date}" Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="0,0,8,0"/>
+     <TextBlock Text="{Binding Preview}" Foreground="{DynamicResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+    </DockPanel>
+   </StackPanel>
+   <DataTemplate.Triggers>
+    <DataTrigger Binding="{Binding Pinned}" Value="False"><Setter TargetName="Pinned" Property="Visibility" Value="Collapsed"/></DataTrigger>
+   </DataTemplate.Triggers>
+  </DataTemplate>
+ </Window.Resources>
+ <Grid x:Name="Host">
+  <Grid x:Name="Workspace">
+   <Grid.ColumnDefinitions><ColumnDefinition x:Name="LibraryWidth" Width="244"/><ColumnDefinition/></Grid.ColumnDefinitions>
+   <Border Name="Library" CornerRadius="15,0,0,15" Background="{DynamicResource Sidebar}" BorderBrush="{DynamicResource GlassRule}" BorderThickness="0,0,1,0">
+    <DockPanel Margin="12,0,11,10">
+     <DockPanel x:Name="LibraryHeader" DockPanel.Dock="Top" Background="Transparent" Height="56">
+      <Grid Name="NewButton" DockPanel.Dock="Right" VerticalAlignment="Center"/>
+      <ComboBox x:Name="Scope" VerticalAlignment="Center" HorizontalAlignment="Left" FontSize="14" FontWeight="SemiBold" BorderBrush="Transparent" Background="Transparent" AutomationProperties.Name="Filter notes"/>
+     </DockPanel>
+     <Grid DockPanel.Dock="Top" x:Name="SearchHost" Margin="2,0,2,10"/>
+     <Button DockPanel.Dock="Bottom" Style="{StaticResource QuietButton}" x:Name="MoreNotes" Content="Show more" Click="LoadMore" Visibility="Collapsed"/>
+     <Grid>
+      <TextBlock Name="NoMatch" Text="No notes yet" Margin="12,24" TextAlignment="Center" FontSize="13" Foreground="{DynamicResource Muted}" Visibility="Collapsed"/>
+      <ListBox x:Name="Results" Style="{StaticResource QuietList}" ItemTemplate="{StaticResource NoteCard}" AutomationProperties.Name="Notes" SelectionChanged="SelectNote" ScrollViewer.CanContentScroll="True" VirtualizingPanel.ScrollUnit="Pixel"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+   <Border x:Name="Paper" Grid.Column="1" Background="{DynamicResource Canvas}" CornerRadius="0,15,15,0">
+    <DockPanel>
+     <DockPanel x:Name="Toolbar" DockPanel.Dock="Top" Height="55" Background="Transparent" Margin="13,0,12,0">
+      <StackPanel x:Name="LeftTools" Orientation="Horizontal" VerticalAlignment="Center"/>
+      <StackPanel x:Name="RightTools" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"/>
+      <TextBlock x:Name="NoteTitle" FontSize="13" FontWeight="SemiBold" Margin="9,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+     </DockPanel>
+     <DockPanel Name="FindBar" Visibility="Collapsed" Margin="19,0,19,8" DockPanel.Dock="Top"/>
+     <Border DockPanel.Dock="Bottom" Padding="16,3,12,4" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Hairline}">
+      <DockPanel>
+       <Button Name="Actions" Click="OpenCommands" DockPanel.Dock="Right" Style="{StaticResource QuietButton}" AutomationProperties.Name="Note actions (Ctrl+K)">
+        <StackPanel Orientation="Horizontal">
+         <TextBlock Text="Actions" FontSize="12" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+         <Border Margin="7,0,0,0" CornerRadius="4" Padding="5,1" Background="{DynamicResource GlassKey}"><TextBlock Text="Ctrl" FontSize="11" Foreground="{DynamicResource Muted}"/></Border>
+         <Border Margin="3,0,0,0" CornerRadius="4" Padding="5,1" Background="{DynamicResource GlassKey}"><TextBlock Text="K" FontSize="11" Foreground="{DynamicResource Muted}"/></Border>
+        </StackPanel>
+       </Button>
+       <TextBlock Name="Count" Margin="0,0,9,0" DockPanel.Dock="Right" FontSize="11.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+       <TextBlock Name="Status" FontSize="11.5" Foreground="{DynamicResource Muted}" AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
+     </Border>
+     <Grid Margin="21,0,16,12">
+      <TextBlock Name="Placeholder" Text="Start writing or type / to format" IsHitTestVisible="False" Margin="8,7" Foreground="{DynamicResource Muted}"/>
+      <TextBox Name="Editor" BorderThickness="0" Background="Transparent" Padding="6,6,10,6" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+        AcceptsReturn="True" AcceptsTab="False" AutomationProperties.Name="Note text" UndoLimit="256" TextBlock.LineHeight="24"/>
+      <RichTextBox Name="Preview" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Markdown preview"/>
+     </Grid>
+    </DockPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</Window>

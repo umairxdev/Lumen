@@ -1,0 +1,204 @@
+<Window x:Class="Lumen.ClipWindow"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ WindowStyle="None" AllowsTransparency="True" ResizeMode="NoResize" Topmost="True" Background="Transparent"
+ WindowStartupLocation="Manual" Width="768" Height="506" ShowInTaskbar="False" UseLayoutRounding="True"
+ FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Foreground="{DynamicResource Ink}" PreviewKeyDown="Keys">
+ <Window.Resources>
+  <Style x:Key="Flat" TargetType="Button">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+   <Setter Property="Background" Value="Transparent"/>
+   <Setter Property="Padding" Value="6,4"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Button">
+     <Border x:Name="Tile" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="6">
+      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource GlassHover}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource Selected}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
+  <Style x:Key="Tool" TargetType="Button" BasedOn="{StaticResource Flat}">
+   <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="FontSize" Value="15"/>
+   <Setter Property="Height" Value="30"/><Setter Property="Width" Value="30"/>
+  </Style>
+  <Style x:Key="Cap" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource GlassKey}"/><Setter Property="BorderBrush" Value="{DynamicResource GlassRule}"/>
+   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="4"/><Setter Property="MinWidth" Value="18"/>
+   <Setter Property="Margin" Value="5,0,0,0"/><Setter Property="Padding" Value="4,0"/>
+   <Setter Property="TextElement.FontSize" Value="11"/><Setter Property="TextElement.Foreground" Value="{DynamicResource Muted}"/>
+  </Style>
+  <Style x:Key="Caption" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="12"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="14">
+  <Border CornerRadius="23" Margin="-9,-5,-9,-13" Background="#07000000"/>
+  <Border CornerRadius="21" Margin="-6,-4,-6,-9" Background="#0D000000"/>
+  <Border CornerRadius="18" Margin="-3,-2,-3,-5" Background="#15000000"/>
+  <Border x:Name="Surface" CornerRadius="16" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Background="{DynamicResource Panel}">
+   <Grid Name="Workspace">
+    <Border CornerRadius="15" Background="{DynamicResource Rim}" IsHitTestVisible="False"/>
+    <Grid>
+     <Grid.RowDefinitions>
+      <RowDefinition Height="56"/><RowDefinition Height="1"/><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="35"/>
+     </Grid.RowDefinitions>
+     <DockPanel x:Name="SearchBar" Margin="13,0,16,0" Background="Transparent">
+      <Button x:Name="Back" Style="{StaticResource Tool}" Margin="0,0,8,0" Content="&#xE72B;" AutomationProperties.Name="Back" ToolTip="Back (Esc)" Click="BackClick"/>
+      <TextBlock DockPanel.Dock="Right" x:Name="VariantBadge" Style="{StaticResource Caption}" FontWeight="SemiBold" Margin="12,0,4,0" Visibility="Collapsed"/>
+      <Button DockPanel.Dock="Right" Name="TypeButton" Style="{StaticResource Flat}" Padding="11,6" Background="{DynamicResource GlassKey}" VerticalAlignment="Center" Click="TypesClick" AutomationProperties.Name="Filter by type" ToolTip="Filter by type, source app or date (Ctrl+P)">
+       <StackPanel Orientation="Horizontal">
+        <TextBlock x:Name="CurrentGlyph" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" VerticalAlignment="Center" Margin="0,0,7,0"/>
+        <TextBlock x:Name="TypeLabel" Foreground="{DynamicResource Ink}" FontSize="12.5" FontWeight="Medium" VerticalAlignment="Center" Text="All Types"/>
+        <TextBlock Text="&#xE70D;" FontFamily="Segoe MDL2 Assets" FontSize="9" Margin="9,2,0,0" VerticalAlignment="Center"/>
+       </StackPanel>
+      </Button>
+      <Grid>
+       <TextBlock x:Name="Prompt" Text="Search clipboard history…"  FontSize="{DynamicResource SearchSize}" Foreground="{DynamicResource Muted}" Margin="3,0,0,1" VerticalAlignment="Center" IsHitTestVisible="False"/>
+       <TextBox x:Name="SearchBox" Style="{x:Null}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" FontSize="{DynamicResource SearchSize}" MaxLength="512" AutomationProperties.Name="Search clipboard history" TextChanged="SearchChanged"/>
+      </Grid>
+     </DockPanel>
+     <Border Grid.Row="1" Background="{DynamicResource GlassRule}"/>
+     <Border x:Name="FilterStrip" Visibility="Collapsed" Grid.Row="2" BorderBrush="{DynamicResource GlassRule}" BorderThickness="0,0,0,1">
+      <StackPanel x:Name="FilterChips" Orientation="Horizontal" Margin="16,5,15,5"/>
+     </Border>
+     <Grid Grid.Row="3" Name="Browser">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="43*"/><ColumnDefinition Width="57*"/></Grid.ColumnDefinitions>
+      <Border BorderBrush="{DynamicResource GlassRule}" BorderThickness="0,0,1,0">
+       <DockPanel Margin="7,5,7,4">
+        <StackPanel x:Name="Pages" DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Center" Visibility="Collapsed">
+         <Button Name="Prev" Content="&#xE76B;" Style="{StaticResource Tool}" Click="PreviousPage" AutomationProperties.Name="Previous page"/>
+         <TextBlock Name="Page" Style="{StaticResource Caption}" Margin="8,0"/>
+         <Button Name="Next" Content="&#xE76C;" Style="{StaticResource Tool}" Click="NextPage" AutomationProperties.Name="Next page"/>
+        </StackPanel>
+        <ListBox x:Name="Clips" SelectionMode="Extended" AutomationProperties.HelpText="Shift and arrow keys select a range. Control-click selects individual entries. F3 opens a larger preview." AutomationProperties.Name="Clipboard entries" Background="Transparent" BorderThickness="0"
+          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling" SelectionChanged="SelectClip">
+         <ListBox.ItemContainerStyle>
+          <Style TargetType="ListBoxItem">
+           <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+           <Setter Property="Focusable" Value="False"/>
+           <Setter Property="AutomationProperties.Name" Value="{Binding Accessible}"/>
+           <EventSetter Event="MouseDoubleClick" Handler="DoubleClick"/>
+           <EventSetter Event="PreviewMouseRightButtonDown" Handler="ContextClick"/>
+           <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+            <StackPanel>
+             <TextBlock x:Name="Header" Text="{Binding Header}" Height="29" Style="{StaticResource Caption}" FontWeight="SemiBold" Padding="10,7,0,0"/>
+             <Border x:Name="Selection" Background="Transparent" Height="{DynamicResource RowHeight}" CornerRadius="8" BorderThickness="1" Padding="10,0">
+              <DockPanel VerticalAlignment="Center">
+               <Grid Width="20" Height="20" Margin="0,0,10,0">
+                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="{Binding Icon}" FontSize="15" Foreground="{Binding Tone}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Border Background="{Binding Color}" BorderBrush="{Binding Rim}" BorderThickness="1" Margin="1" CornerRadius="10"/>
+                <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+               </Grid>
+               <TextBlock Text="{Binding Time}" DockPanel.Dock="Right" Margin="6,0,0,0" Opacity=".82" Style="{StaticResource Caption}" FontSize="11"/>
+               <TextBlock Text="{Binding Title}" FontSize="{DynamicResource ClipTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </DockPanel>
+             </Border>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+             <DataTrigger Binding="{Binding Header}" Value=""><Setter TargetName="Header" Property="Visibility" Value="Collapsed"/></DataTrigger>
+             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Selection" Property="Background" Value="{DynamicResource GlassHover}"/></Trigger>
+             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Selection" Property="Background" Value="{DynamicResource GlassSelection}"/><Setter TargetName="Selection" Property="BorderBrush" Value="{DynamicResource SelectionEdge}"/></Trigger>
+            </ControlTemplate.Triggers>
+           </ControlTemplate></Setter.Value></Setter>
+          </Style>
+         </ListBox.ItemContainerStyle>
+        </ListBox>
+       </DockPanel>
+      </Border>
+      <Grid Grid.Column="1" Name="Right">
+       <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <Border Grid.RowSpan="2" CornerRadius="0,0,0,0" Background="{DynamicResource Inset}" Opacity=".45"/>
+
+       <Grid Margin="19,17" x:Name="Preview" ClipToBounds="True">
+        <Image x:Name="Picture" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Image preview"/>
+        <TextBox x:Name="BodyText" Style="{x:Null}" Background="Transparent" BorderThickness="0" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="{DynamicResource Ink}" FontSize="14" AutomationProperties.Name="Clipboard preview"/>
+        <StackPanel x:Name="Swatch" VerticalAlignment="Center" HorizontalAlignment="Center">
+         <Border Width="86" Height="86" CornerRadius="43" Background="{DynamicResource GlassSelection}" Padding="3">
+          <Border x:Name="ColorDisk" CornerRadius="40" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"/>
+         </Border>
+         <TextBlock x:Name="ColorCode" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" Margin="0,10,0,3"/>
+         <TextBlock x:Name="ColorRGB" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+        </StackPanel>
+        <StackPanel x:Name="Address" VerticalAlignment="Center">
+         <TextBlock x:Name="AddressIcon" Foreground="{DynamicResource Accent}" FontFamily="Segoe MDL2 Assets" FontSize="27" HorizontalAlignment="Center"/>
+         <TextBlock x:Name="AddressName" TextAlignment="Center" FontWeight="SemiBold" FontSize="17" Margin="0,10,0,5" TextTrimming="CharacterEllipsis"/>
+         <TextBlock x:Name="AddressDetail" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" MaxHeight="60" TextAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis"/>
+        </StackPanel>
+       </Grid>
+       <Border Grid.Row="1" x:Name="Info" Padding="19,11,19,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource GlassRule}">
+        <StackPanel Name="Facts"/>
+       </Border>
+      </Grid>
+     </Grid>
+     <Grid Grid.Row="3" x:Name="VariantPanel" Visibility="Collapsed">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="39*"/><ColumnDefinition Width="61*"/></Grid.ColumnDefinitions>
+      <Border BorderBrush="{DynamicResource GlassRule}" BorderThickness="0,0,1,0" Padding="8,6">
+       <ListBox x:Name="VariantList" Style="{StaticResource QuietList}" AutomationProperties.Name="Available formats" SelectionChanged="VariantSelected"/>
+      </Border>
+      <Grid Grid.Column="1">
+       <Border Background="{DynamicResource Inset}" Opacity=".45"/>
+       <DockPanel Margin="20,16,16,12">
+        <DockPanel DockPanel.Dock="Top" Margin="1,0,4,11">
+         <TextBlock DockPanel.Dock="Right" x:Name="VariantSize" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
+         <TextBlock x:Name="VariantTitle" Style="{StaticResource Caption}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+        <TextBlock x:Name="VariantNote" DockPanel.Dock="Bottom" Style="{StaticResource Caption}" Margin="1,12,6,2" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+        <TextBox x:Name="VariantOutput" Style="{x:Null}" Background="Transparent" BorderThickness="0" Padding="0"
+          AcceptsReturn="True" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="{DynamicResource Ink}" FontSize="14"
+          CaretBrush="{DynamicResource Accent}" AutomationProperties.Name="Outgoing preview" IsUndoEnabled="False"/>
+       </DockPanel>
+      </Grid>
+     </Grid>
+     <StackPanel x:Name="Empty" Grid.Row="3" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="20,0" MaxWidth="440">
+      <TextBlock x:Name="EmptyIcon" FontFamily="Segoe MDL2 Assets" FontSize="33" Foreground="{DynamicResource Muted}" TextAlignment="Center" Text="&#xE77F;"/>
+      <TextBlock x:Name="EmptyTitle" Text="Clipboard history" FontSize="18" FontWeight="SemiBold" TextAlignment="Center" Margin="0,12,0,4"/>
+      <TextBlock x:Name="Explanation" Foreground="{DynamicResource Muted}" TextAlignment="Center" TextWrapping="Wrap" FontSize="13" LineHeight="20"/>
+      <Button x:Name="Enable" IsDefault="False" HorizontalAlignment="Center" Foreground="{DynamicResource OnAccent}" Background="{DynamicResource Accent}" Margin="0,15,0,0" Content="Enable history" Click="PauseClick"/>
+     </StackPanel>
+     <Border Grid.Row="4" BorderBrush="{DynamicResource GlassRule}" BorderThickness="0,1,0,0" Padding="15,0,10,0">
+      <DockPanel TextElement.FontSize="12">
+       <Button x:Name="OpenActions" Style="{StaticResource Flat}" Click="ActionClick" DockPanel.Dock="Right" AutomationProperties.Name="Clipboard actions (Ctrl+K)">
+        <StackPanel Orientation="Horizontal">
+         <TextBlock Text="Actions" VerticalAlignment="Center" Margin="0,0,1,0"/>
+         <Border Style="{StaticResource Cap}"><TextBlock Text="Ctrl"/></Border>
+         <Border Style="{StaticResource Cap}" Margin="3,0,0,0"><TextBlock Text="K" TextAlignment="Center"/></Border>
+        </StackPanel>
+       </Button>
+       <Border x:Name="PrimaryDivider" DockPanel.Dock="Right" Margin="6,0" Width="1" Height="13" Background="{DynamicResource GlassRule}"/>
+       <Button x:Name="Primary" Style="{StaticResource Flat}" Click="PrimaryClick" DockPanel.Dock="Right" Foreground="{DynamicResource Ink}">
+        <StackPanel Orientation="Horizontal">
+         <TextBlock x:Name="PrimaryTitle" Text="Paste" VerticalAlignment="Center"/>
+         <Border Style="{StaticResource Cap}"><TextBlock Name="PrimaryKey" Text="↵" FontFamily="Segoe UI Symbol"/></Border>
+        </StackPanel>
+       </Button>
+       <Button x:Name="Pause" Style="{StaticResource Tool}" FontSize="13" Content="&#xE77F;" Click="PauseClick" Margin="-6,0,3,0"/>
+       <TextBlock x:Name="Status" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="Clipboard History" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+     </Border>
+    </Grid>
+    <Grid Name="TypeOverlay" Visibility="Collapsed" Background="Transparent" MouseLeftButtonDown="CloseTypes">
+     <Border x:Name="TypePanel" Background="{DynamicResource Panel}" CornerRadius="12" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Padding="6" Width="244" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="10,48,15,10">
+      <DockPanel>
+       <Border DockPanel.Dock="Top" CornerRadius="8" Background="{DynamicResource Inset}" Padding="2" Margin="1,1,1,5">
+        <UniformGrid Name="FilterTabs" Columns="3">
+         <Button Style="{StaticResource Flat}" FontSize="12.5" ToolTip="Filter by type (Ctrl + P)" Click="FilterTabClick" Content="Type"/>
+         <Button Style="{StaticResource Flat}" FontSize="12.5" ToolTip="Filter by recent app (Ctrl + Shift + P)" Click="FilterTabClick" Content="App"/>
+         <Button Style="{StaticResource Flat}" FontSize="12.5" ToolTip="Filter by copy date (Ctrl + D)" Click="FilterTabClick" Content="Date"/>
+        </UniformGrid>
+       </Border>
+       <TextBlock x:Name="FilterTip" DockPanel.Dock="Bottom" Visibility="Collapsed" Margin="9,5,8,5" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+       <ListBox Name="Categories" MaxHeight="282" Style="{StaticResource QuietList}" AutomationProperties.Name="Clipboard filters"/>
+      </DockPanel>
+     </Border>
+    </Grid>
+   </Grid>
+  </Border>
+ </Grid>
+</Window>

@@ -1,0 +1,9 @@
+{
+  "Api": 1, "Id": "bitgarden", "Name": "Bit Garden", "Version": "1.0", "MinimumApp": "0.1.0",
+  "Permissions": ["unrestricted"],
+  "Commands": [
+    {"Id":"play","Name":"Play Bit Garden","Runtime":"powershell","File":"garden.ps1","Timeout":8,
+      "Inputs":[{"Name":"moves","Label":"Water beds 1 to 9 in order. Each also flips its neighbors.","Default":"5","Required":true}],
+      "Icon":"game","Actions":[]}
+  ]
+}
