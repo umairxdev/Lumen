@@ -34,7 +34,9 @@ public partial class App
     }
     void UseCommands(Library next)
     {
-        CommandStop.Cancel();CommandStop.Dispose();CommandStop=new();
+        var old=CommandStop;
+        CommandStop=new();
+        try{old.Cancel();}catch{}
         Commands=next;ResetToolSession();
     }
     async Task StoreCommands(Library next,int revision)

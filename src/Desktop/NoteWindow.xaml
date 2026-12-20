@@ -59,7 +59,7 @@
      <Grid Margin="21,0,16,12">
       <TextBlock Name="Placeholder" Text="Start writing or type / to format" IsHitTestVisible="False" Margin="8,7" Foreground="{DynamicResource Muted}"/>
       <TextBox Name="Editor" BorderThickness="0" Background="Transparent" Padding="6,6,10,6" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
-        AcceptsReturn="True" AcceptsTab="False" AutomationProperties.Name="Note text" UndoLimit="256" TextBlock.LineHeight="24"/>
+        AcceptsReturn="True" AcceptsTab="True" AutomationProperties.Name="Note text" UndoLimit="256" TextBlock.LineHeight="24"/>
       <RichTextBox Name="Preview" IsReadOnly="True" Background="Transparent" BorderThickness="0" Padding="0" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Markdown preview"/>
      </Grid>
     </DockPanel>

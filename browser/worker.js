@@ -33,8 +33,10 @@ async function handle({id,scope,query,open}){
  while(active.size>144)active.delete(active.keys().next().value);
  return {id,items};
 }
+let reconnectTimer;
 async function connect(){
  if(!Object.values(scopes).some(p=>granted.includes(p))){
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=null;}
   port?.disconnect();port=null;active.clear();return 'Access is off.';
  }
  if(port)return 'Host connected.';
@@ -44,12 +46,21 @@ async function connect(){
   try {current.postMessage(await handle(request));}
   catch {try {current.postMessage({id:request.id,error:'Browser action unavailable.'});} catch {}}
  });
- current.onDisconnect.addListener(()=>{void chrome.runtime.lastError;if(port===current){active.clear();port=null;}});
+ current.onDisconnect.addListener(()=>{
+  void chrome.runtime.lastError;
+  if(port===current){
+   active.clear();port=null;
+   if(!reconnectTimer && Object.values(scopes).some(p=>granted.includes(p)) && typeof setTimeout==='function'){
+    reconnectTimer=setTimeout(()=>{reconnectTimer=null;refresh().catch(()=>{});},3000);
+   }
+  }
+ });
  await new Promise(resolve=>setTimeout(resolve,300));
  return port?'Host connected.':'Register the local host and reconnect.';
 }
 let granted=[];
 async function refresh(){
+ if(typeof chrome.permissions?.getAll!=='function')return 'Access is off.';
  granted=(await chrome.permissions.getAll()).permissions||[];
  return connect();
 }
@@ -57,5 +68,7 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  if(message==='connect'){refresh().then(respond);return true;}
 });
 chrome.permissions.onRemoved.addListener(()=>{active.clear();refresh();});
+if(chrome.permissions.onAdded)chrome.permissions.onAdded.addListener(()=>{refresh();});
 chrome.runtime.onStartup.addListener(refresh);
 chrome.runtime.onInstalled.addListener(refresh);
+if(typeof chrome.runtime.connectNative==='function')refresh().catch(()=>{});

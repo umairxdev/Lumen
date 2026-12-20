@@ -57,7 +57,9 @@ public sealed class ClipboardAccess(string root) : IAsyncDisposable
         config=options;
         if(!enable || !options.Recognize)
         {
-            recognizeStop.Cancel();recognizeStop.Dispose();recognizeStop=new();
+            var old=recognizeStop;
+            recognizeStop=new();
+            try{old.Cancel();}catch{}
         }
     }
 
@@ -174,7 +176,7 @@ public sealed class ClipboardAccess(string root) : IAsyncDisposable
             finally{recognizeOne.Release();}
         }
         catch(OperationCanceledException){}
-        catch(InvalidOperationException) when(disposed || token.IsCancellationRequested){}
+        catch(InvalidOperationException e) when(disposed || token.IsCancellationRequested || e.Message.Contains("no longer available",StringComparison.OrdinalIgnoreCase)){}
         catch(Exception){if(!disposed)RecognitionUnavailable?.Invoke();}
     }
     public static BitmapImage Image(byte[] png,int width=0)

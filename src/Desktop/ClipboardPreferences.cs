@@ -29,7 +29,7 @@ public partial class Settings
                     await app.ClipboardService.With(v=>{v.Retain(next.Days,next.Megabytes*1048576L,DateTimeOffset.UtcNow.ToUnixTimeSeconds());return true;});
             });
         }
-        var status=Studio.Text(c.Enabled?c.Paused?"Paused":"On":"Off",12,"Muted");
+        var status=Studio.Text(c.Enabled?c.Paused?"Capture paused":"Capture on":"Capture off",12,"Muted");
         status.Margin=new(0,0,6,0);HeaderActions.Children.Add(status);
         HeaderActions.Children.Add(Describe(Switch(c.Enabled,on=>Apply(c with{Enabled=on,Paused=false})),"Record clipboard history"));
         var tabs=ClipTabs=Describe(new ListBox{Style=(Style)FindResource("Segments")},"Clipboard settings");
@@ -56,7 +56,7 @@ public partial class Settings
                 var commands=Group(body,"Global shortcuts");
                 foreach(var id in new[]{"clips","sequence","sequence-reset"})BindRow(commands,id);
                 var keys=Group(body,"In Clipboard History");
-                foreach(var (title,key) in new[]{("Transform a copy","Ctrl + T"),("Filter by type","Ctrl + P"),("Filter by app","Ctrl + Shift + P"),("Filter by date","Ctrl + D"),("Select multiple entries","Shift + ↑ / ↓"),("All actions","Ctrl + K")})
+                foreach(var (title,key) in new[]{("Paste or copy selected","Enter"),("Alternate paste / copy","Ctrl + Enter"),("Paste as plain text","Ctrl + Shift + V"),("Quick Look preview","F3"),("Transform a copy","Ctrl + T"),("Pin or unpin","Ctrl + ."),("Edit entry text","Ctrl + E"),("Rename entry","Ctrl + N"),("Filter by type","Ctrl + P"),("Filter by app","Ctrl + Shift + P"),("Filter by date","Ctrl + D"),("Select multiple entries","Shift + ↑ / ↓"),("All actions","Ctrl + K")})
                     Row(keys,title,Studio.Text(key,12.5,"Muted"));
                 return;
             }
@@ -176,6 +176,14 @@ internal sealed class ExclusionsDialog:ToolWindow
             if(name.Text.Trim()!=""){AddProcess();if(name.Text.Trim()!="")return;}
             Output=string.Join(';',entries);DialogResult=true;
         });
-        save.IsDefault=true;Bar(Button("Cancel",Close),save);Finish();
+        save.IsDefault=true;
+        var defaults=Button("Restore defaults",()=>{
+            entries.Clear();
+            foreach(var item in new ClipOptions().Exclusions.Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries))
+                entries.Add(item);
+            Render();
+            Feedback.Text="Default password-manager exclusions restored.";
+        });
+        Bar(defaults,Button("Cancel",Close),save);Finish();
     }
 }

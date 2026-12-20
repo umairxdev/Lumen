@@ -1,4 +1,5 @@
 using Lumen.Core;
+using System.Collections.Concurrent;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
@@ -13,11 +14,14 @@ public sealed class Apps : IDisposable
 {
     static readonly string[] Menus = [Environment.GetFolderPath(Environment.SpecialFolder.Programs),
         Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms)];
+    static readonly ConcurrentDictionary<char, bool> LocalDrives = new();
+    readonly Lock gate = new();
     readonly List<FileSystemWatcher> watchers = [];
     readonly Sta shell = new("App discovery");
     readonly Timer timer;
     readonly string cache;
-    bool stopped;
+    Entry[]? lastCatalog;
+    volatile bool stopped;
     public event Action<Entry[]>? Changed;
     public event Action<string>? Error;
     public Apps(string root)
@@ -27,6 +31,7 @@ public sealed class Apps : IDisposable
     }
     public void Start()
     {
+        if (stopped) return;
         foreach (var dir in Menus.Where(Directory.Exists))
         {
             try
@@ -37,20 +42,41 @@ public sealed class Apps : IDisposable
                 watcher.Deleted += Schedule;
                 watcher.Renamed += Schedule;
                 watcher.Error += Schedule;
-                watcher.EnableRaisingEvents = true;
-                watchers.Add(watcher);
+                lock (gate)
+                {
+                    if (stopped) { watcher.Dispose(); return; }
+                    watcher.EnableRaisingEvents = true;
+                    watchers.Add(watcher);
+                }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Error?.Invoke("App refresh unavailable for one menu."); }
         }
         Refresh();
     }
-    void Schedule(object sender, EventArgs e) { if (!stopped) timer.Change(800, -1); }
+    void Schedule(object sender, EventArgs e)
+    {
+        lock (gate) { if (!stopped) timer.Change(800, -1); }
+    }
+    static bool SameCatalog(Entry[]? a, Entry[] b)
+    {
+        if (a == null || a.Length != b.Length) return false;
+        for (int i = 0; i < a.Length; i++)
+            if (a[i].Id != b[i].Id || a[i].Title != b[i].Title || a[i].Target != b[i].Target || a[i].Resolved != b[i].Resolved) return false;
+        return true;
+    }
     public async void Refresh()
     {
         try
         {
             var list = await shell.Run(Discover).ConfigureAwait(false);
             if (list.Length == 0 || stopped) return;
+            var prior = lastCatalog ?? Disk.Load<Entry[]>(cache, false);
+            if (SameCatalog(prior, list))
+            {
+                lastCatalog = list;
+                return;
+            }
+            lastCatalog = list;
             Changed?.Invoke(list);
             await shell.Run(() => { Disk.Save(cache, list, false); return true; }).ConfigureAwait(false);
         }
@@ -85,8 +111,8 @@ public sealed class Apps : IDisposable
         try
         {
             ((IPersistFile)link).Load(file, 0);
-            var path = new StringBuilder(32768);
-            var args = new StringBuilder(32768);
+            var path = new StringBuilder(1024);
+            var args = new StringBuilder(1024);
             link.GetPath(path, path.Capacity, 0, 4); // raw, no Resolve, prompts or link tracking
             link.GetArguments(args, args.Capacity);
             return (Environment.ExpandEnvironmentVariables(path.ToString()), args.ToString());
@@ -94,7 +120,11 @@ public sealed class Apps : IDisposable
         finally { Marshal.FinalReleaseComObject(link); }
     }
     public static bool Local(string path) => Path.IsPathFullyQualified(path) && path.Length >= 3 && path[1] == ':'
-        && new DriveInfo(path[..3]).DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram;
+        && LocalDrives.GetOrAdd(char.ToUpperInvariant(path[0]), drive =>
+        {
+            try { return new DriveInfo(drive + @":\").DriveType is DriveType.Fixed or DriveType.Removable or DriveType.Ram; }
+            catch { return false; }
+        });
     public static Entry[] Discover()
     {
         var found = new Dictionary<string, Entry>(StringComparer.Ordinal);
@@ -219,6 +249,14 @@ public sealed class Apps : IDisposable
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(LoginLink)!);
                 WriteLoginLink(LoginLink,Environment.ProcessPath!);
+                // Clean up stale portable Run entry so sign-in launches the installed edition.
+                try
+                {
+                    using var runKey=Registry.CurrentUser.OpenSubKey(Run,true);
+                    if(runKey?.GetValue(Brand.Name) is string old && old.EndsWith("\\"+Brand.Name+".exe\" --hidden",StringComparison.OrdinalIgnoreCase))
+                        runKey.DeleteValue(Brand.Name,false);
+                }
+                catch { }
             }
             else File.Delete(LoginLink);
             return;
@@ -234,9 +272,13 @@ public sealed class Apps : IDisposable
     }
     public void Dispose()
     {
-        stopped = true;
-        foreach (var w in watchers) w.Dispose();
-        timer.Dispose();
+        lock (gate)
+        {
+            stopped = true;
+            foreach (var w in watchers) w.Dispose();
+            watchers.Clear();
+            timer.Dispose();
+        }
         shell.Dispose();
     }
 }

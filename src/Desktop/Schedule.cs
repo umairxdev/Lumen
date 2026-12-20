@@ -12,6 +12,12 @@ public partial class App
     Timer? alarm;
     FocusGuard? guard;
     internal string Distractions {get;private set;}="";
+    internal void SaveDistractions(string value)
+    {
+        Distractions=value;
+        Config=Config with { Distractions=value };
+        Save();
+    }
     internal bool Guarded=>guard!=null && !string.IsNullOrWhiteSpace(Distractions);
     internal List<TimeSpan> Laps {get;}=[];
     internal Appointment? ActiveFocus=>Events.FirstOrDefault(e=>!e.Done && e.Type is "focus" or "pomodoro");

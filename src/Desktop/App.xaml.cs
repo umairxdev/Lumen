@@ -34,6 +34,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+        Studio.InstallSmoothScroll();
         if (Environment.GetEnvironmentVariable("LUMEN_TEST_HOME") is { Length: > 0 } test) Root = Path.GetFullPath(test);
         string name = @"Local\" + Brand.Name + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Root.ToUpperInvariant())))[..16];
         instance = new Mutex(false, name, out bool first);
@@ -55,21 +56,28 @@ public partial class App : Application
         {
             try { ProfileFiles.RecoverIfNeeded(Root); }
             catch {return false;}
-            LoadPersonalTools();
-            LoadModels();
-            LoadAssistant();
-            LoadCommands(e.Args.Contains("--safe-mode"));
-            Rules=Disk.Load<CloseRule[]>(Path.Combine(Root,"autoquit.json"))??[];
-            HasWinget=SystemTools.Winget!=null;
-            Layouts=Disk.Load<Layout[]>(Path.Combine(Root,"layouts.json"))??[];
-            Events=Disk.Load<Appointment[]>(Path.Combine(Root,"calendar.json")) ?? [];
-            Config = Disk.Load<Preferences>(Path.Combine(Root, "settings.json")) ?? new();
-            if(Config.Style==null || !Config.Style.Valid() || !Appearance.Presets.Contains(Config.Theme)) Config=Config with { Style=new(),Theme="Dark" };
-            Roots = Config.Roots ?? (Root == Brand.Home ? FileService.DefaultRoots() : []);
-            Login = Apps.AtLogin();
-            Light = Theme.SystemLight();
-            Transparency=Glass.EnabledBySystem();
-            Catalog = Disk.Load<Entry[]>(Path.Combine(Root, "apps.json")) ?? [];
+            bool safeMode = e.Args.Contains("--safe-mode");
+            Parallel.Invoke(
+                LoadPersonalTools,
+                LoadModels,
+                LoadAssistant,
+                () => LoadCommands(safeMode),
+                () => Rules=Disk.Load<CloseRule[]>(Path.Combine(Root,"autoquit.json"))??[],
+                () => HasWinget=SystemTools.Winget!=null,
+                () => Layouts=Disk.Load<Layout[]>(Path.Combine(Root,"layouts.json"))??[],
+                () => Events=Disk.Load<Appointment[]>(Path.Combine(Root,"calendar.json")) ?? [],
+                () =>
+                {
+                    Config = Disk.Load<Preferences>(Path.Combine(Root, "settings.json")) ?? new();
+                    if(Config.Style==null || !Config.Style.Valid() || !Appearance.Presets.Contains(Config.Theme)) Config=Config with { Style=new(),Theme="Dark" };
+                    Roots = Config.Roots ?? (Root == Brand.Home ? FileService.DefaultRoots() : []);
+                    Distractions = Config.Distractions ?? "";
+                },
+                () => Login = Apps.AtLogin(),
+                () => Light = Theme.SystemLight(),
+                () => Transparency = Glass.EnabledBySystem(),
+                () => Catalog = Disk.Load<Entry[]>(Path.Combine(Root, "apps.json")) ?? []
+            );
             return true;
         });
         if(!recovered)
@@ -117,14 +125,33 @@ public partial class App : Application
     }
     void Power(object sender,PowerModeChangedEventArgs args)
     {
-        if (args.Mode == PowerModes.Resume) { Files.Rescan(); apps?.Refresh(); Dispatcher.InvokeAsync(Deliver); }
+        if (args.Mode == PowerModes.Resume) { Files.Rescan(); apps?.Refresh(); Dispatcher.InvokeAsync(() => { Deliver(); PlanDaily(); }); }
     }
     void Display(object? sender, EventArgs e) => Dispatcher.InvokeAsync(() => { if (Palette.IsVisible) Palette.Position(); });
+    int prefVersion;
     async void Preference(object sender, UserPreferenceChangedEventArgs args)
     {
-        var light = await Task.Run(Theme.SystemLight);
-        Transparency=await Task.Run(Glass.EnabledBySystem);
-        await Dispatcher.InvokeAsync(() => {Theme.Apply(Config.Theme, Light = light);Palette.RefreshAppearance();});
+        if (Exiting) return;
+        if (args.Category is not (UserPreferenceCategory.General or UserPreferenceCategory.Accessibility or UserPreferenceCategory.Color)) return;
+        int ticket = Interlocked.Increment(ref prefVersion);
+        try
+        {
+            var light = await Task.Run(Theme.SystemLight);
+            var transparency = await Task.Run(Glass.EnabledBySystem);
+            if (Exiting || ticket != Volatile.Read(ref prefVersion)) return;
+            if (light == Light && transparency == Transparency && !SystemParameters.HighContrast) return;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                if (Exiting) return;
+                Light = light;
+                Transparency = transparency;
+                Theme.Apply(Config.Theme, Light);
+                Palette.RefreshAppearance();
+                StudioFrame.RefreshAll();
+                foreach (Window w in Windows) if (w is ClipWindow clip) clip.RefreshGlass();
+            });
+        }
+        catch { }
     }
     nint Messages(nint hwnd, int msg, nint w, nint l, ref bool handled)
     {
@@ -154,6 +181,7 @@ public partial class App : Application
             Notify($"{preferred} is unavailable. " + (Shortcut == "" ? "Open from the tray." : $"Using {Shortcut} for now.") + " Change the shortcut in Settings.");
         }
         bool ok = true;
+        if (!Config.Bindings.Values.Any(b => b.Shortcut.Length > 0)) return ok;
         foreach (var item in Bindable())
         {
             var shortcut = Hotkeys.Resolve(Config.For(item).Shortcut,Config.Hyper);
@@ -186,17 +214,21 @@ public partial class App : Application
         }
         Exiting = true;
         try { await FlushNotes(); } catch { Exiting=false; Notify("Could not save a note. Export it before closing.");return; }
-        CommandStop.Cancel();
-        ToolStop.Cancel();toolAlarm?.Dispose();
-        Palette.Hide();
-        keys?.Dispose();
-        Auto?.Dispose();
-        guard?.Dispose();
-        alarm?.Dispose();
-        await ClipboardService.DisposeAsync();
-        await Files.DisposeAsync();
-        await writes;
-        Shutdown();
+        try
+        {
+            try { CommandStop.Cancel(); } catch { }
+            try { ToolStop.Cancel(); } catch { }
+            try { toolAlarm?.Dispose(); } catch { }
+            try { Palette.Hide(); } catch { }
+            try { keys?.Dispose(); } catch { }
+            try { Auto?.Dispose(); } catch { }
+            try { guard?.Dispose(); } catch { }
+            try { alarm?.Dispose(); } catch { }
+            try { if (ClipboardService != null) await ClipboardService.DisposeAsync(); } catch { }
+            try { if (Files != null) await Files.DisposeAsync(); } catch { }
+            try { await writes; } catch { }
+        }
+        finally { Shutdown(); }
     }
     void SetupTray()
     {

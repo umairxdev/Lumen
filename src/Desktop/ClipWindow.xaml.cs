@@ -46,6 +46,8 @@ public partial class Palette
 }
 public sealed class ClipRow(ClipSummary clip,string header) : INotifyPropertyChanged
 {
+    static readonly Brush RimBrush=Freeze(new SolidColorBrush(System.Windows.Media.Color.FromArgb(70,255,255,255)));
+    static Brush Freeze(SolidColorBrush b){ if(b.CanFreeze)b.Freeze(); return b; }
     public event PropertyChangedEventHandler? PropertyChanged;
     public ClipSummary Item=>clip;
     public string Title=>clip.Display;
@@ -58,8 +60,8 @@ public sealed class ClipRow(ClipSummary clip,string header) : INotifyPropertyCha
         "Image"=>"\uEB9F","Files"=>"\uE8A5","Link"=>"\uE71B","Email"=>"\uE715","Color"=>"",_=>"\uE8E9"
     };
     public Brush? Color {get;}=clip.Type=="Color" && ClipboardItem.Swatch(clip.Text) is string hex
-        ? new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)):null;
-    public Brush? Rim=>Color==null?null:new SolidColorBrush(System.Windows.Media.Color.FromArgb(70,255,255,255));
+        ? Freeze(new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex))):null;
+    public Brush? Rim=>Color==null?null:RimBrush;
     public BitmapSource? Thumb {get;private set;}
     public void SetImage(BitmapSource value)
     {
@@ -70,6 +72,11 @@ public sealed class ClipRow(ClipSummary clip,string header) : INotifyPropertyCha
 
 public partial class ClipWindow : Window
 {
+    static int iconBrushRevision=-1;
+    static readonly Dictionary<string,Brush> iconBrushes=[];
+    readonly Dictionary<long,BitmapSource> thumbCache=[];
+    readonly Queue<long> thumbOrder=[];
+    readonly DispatcherTimer searchDebounce;
     readonly App app=App.Current;
     readonly ClipboardAccess service;
     readonly ActionShelf shelf;
@@ -90,9 +97,15 @@ public partial class ClipWindow : Window
         ("Pinned","Pinned","\uE718")];
     internal static Brush IconBrush(string type)
     {
+        if(iconBrushRevision!=Theme.Revision)
+        {
+            iconBrushes.Clear();
+            iconBrushRevision=Theme.Revision;
+        }
+        if(iconBrushes.TryGetValue(type,out var cached))return cached;
         var theme=(SolidColorBrush)Application.Current.FindResource("Panel");
-        if(SystemParameters.HighContrast || Theme.Current==new Appearance(Opacity:100,Glass:false))return (Brush)Application.Current.FindResource("Ink");
-        bool bright=theme.Color.ScR>.4;
+        if(Theme.Contrast)return iconBrushes[type]=(Brush)Application.Current.FindResource("Ink");
+        bool bright=.2126*theme.Color.ScR+.7152*theme.Color.ScG+.0722*theme.Color.ScB>.45;
         string color=type switch
         {
             "Files"=>bright?"#916B2C":"#E5C67E","Link"=>bright?"#255AAE":"#8DBAFF",
@@ -100,13 +113,25 @@ public partial class ClipWindow : Window
             "Color"=>bright?"#AA4249":"#F29E9A","Pinned"=>bright?"#A35B28":"#FFB079",
             _=>""
         };
-        return color==""?(Brush)Application.Current.FindResource("Muted"):new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+        Brush brush;
+        if(color=="")brush=(Brush)Application.Current.FindResource("Muted");
+        else
+        {
+            var sb=new SolidColorBrush((Color)ColorConverter.ConvertFromString(color));
+            if(sb.CanFreeze)sb.Freeze();
+            brush=sb;
+        }
+        return iconBrushes[type]=brush;
     }
     public ClipWindow(bool canPaste=true,nint target=0)
     {
         this.canPaste=canPaste;this.target=target;
         service=app.ClipboardService;
         InitializeComponent();
+        System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{
+            CaptionHeight=0,CornerRadius=new(0),GlassFrameThickness=new(0),ResizeBorderThickness=new(14),UseAeroCaptionButtons=false});
+        searchDebounce=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(55)};
+        searchDebounce.Tick+=(_,_)=>{searchDebounce.Stop();if(!closing)Reload();};
         shelf=new(this,Workspace);
         shelf.Dismissed+=()=>{
             if(!closing && IsActive && !VariantOutput.IsKeyboardFocused)SearchBox.Focus();
@@ -115,6 +140,9 @@ public partial class ClipWindow : Window
         Studio.Draggable(this,SearchBar);
         Title=Brand.Name+" · Clipboard History";
         SourceInitialized+=(_,_)=>Place();
+        LocationChanged+=(_,_)=>{if(IsVisible && !closing)glass?.Show();};
+        SizeChanged+=(_,_)=>RefreshGlass();
+        DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(RefreshGlass);
         Loaded+=(_,_)=>{
             SearchBox.Focus();
             Keyboard.Focus(SearchBox);
@@ -127,6 +155,7 @@ public partial class ClipWindow : Window
         Closed+=(_,_)=>
         {
             closing=true;
+            searchDebounce.Stop();
             service.Changed-=Refresh;
             ResetVariantJob();
             closed.Cancel();loading.Cancel();previewing.Cancel();filterLoading?.Cancel();
@@ -164,27 +193,42 @@ public partial class ClipWindow : Window
         if(Native.GetMonitorInfo(monitor,ref work))
         {
             var rect=work.Work;
-            double w=(rect.Right-rect.Left)/scale,h=(rect.Bottom-rect.Top)/scale;
+            int rw=rect.Right-rect.Left,rh=rect.Bottom-rect.Top;
+            double w=rw/scale,h=rh/scale;
             Width=Math.Min(768,w);Height=Math.Min(506,h);
-            Left=rect.Left/scale+(w-Width)/2;
-            Top=rect.Top/scale+Math.Min(h-Height,h*Theme.Current.Position/100);
+            int x=rect.Left+(int)((rw-Width*scale)/2);
+            int y=rect.Top+(int)Math.Max(0,Math.Min(rh-Height*scale,rh*Theme.Current.Position/100.0));
+            Studio.PositionPhysical(this,x,y,scale);
         }
         if(Height<440) Info.Visibility=Visibility.Collapsed;
         if(Width<530) { Right.Visibility=Visibility.Collapsed;Browser.ColumnDefinitions[1].Width=new(0); }
-        var handle=new WindowInteropHelper(this).Handle;
-        glass=new(handle);
-        int Px(double n)=>(int)Math.Round(scale*n);
-        if(glass.Apply(Theme.Current.Glass && app.Transparency && !SystemParameters.HighContrast && !SystemParameters.IsRemoteSession,
-            Px(Width-28),Px(Height-28),Px(14),Px(16)))Surface.SetResourceReference(BackgroundProperty,"SurfaceBrush");
+        RefreshGlass();
         BuildTypes();
         Highlight();
+    }
+    internal void RefreshGlass()
+    {
+        if(closing)return;
+        var handle=new WindowInteropHelper(this).Handle;
+        if(handle==0)return;
+        glass??=new(handle);
+        double scale=VisualTreeHelper.GetDpi(this).DpiScaleX;
+        double w=ActualWidth>0?ActualWidth:Width,h=ActualHeight>0?ActualHeight:Height;
+        int Px(double n)=>(int)Math.Round(scale*n);
+        bool active=glass.Apply(Theme.Current.Glass && app.Transparency && !SystemParameters.HighContrast && !SystemParameters.IsRemoteSession,
+            Px(w-28),Px(h-28),Px(14),Px(16));
+        Surface.SetResourceReference(BackgroundProperty,active?"SurfaceBrush":"Panel");
+        if(active && IsVisible)glass.Show();
     }
     void SearchChanged(object sender,TextChangedEventArgs args)
     {
         Prompt.Visibility=SearchBox.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         if(!IsLoaded)return;
         if(InVariants){FilterVariants();return;}
-        offset=0;Reload();
+        offset=0;
+        searchDebounce.Stop();
+        if(SearchBox.Text.Length==0)Reload();
+        else searchDebounce.Start();
     }
     void State()
     {
@@ -212,7 +256,9 @@ public partial class ClipWindow : Window
         if(closing)return;
         if(InVariants){refreshQueued=true;return;}
         if(shelf.Opened)shelf.Hide();
-        loading.Cancel();loading.Dispose();loading=CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+        var oldLoading=loading;
+        loading=CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+        try { oldLoading.Cancel(); } catch { }
         var token=loading.Token;
         var id=preserve?Current?.Item.Id:null;
         string q=SearchBox.Text.Trim(),kind=Types[category].Filter;
@@ -280,11 +326,24 @@ public partial class ClipWindow : Window
             Clips.ItemContainerGenerator.ContainerFromItem(x) is ListBoxItem).ToArray())
         {
             if(token.IsCancellationRequested)return;
+            if(thumbCache.TryGetValue(row.Item.Id,out var cachedThumb))
+            {
+                row.SetImage(cachedThumb);
+                continue;
+            }
             if(!decoding.Add(row))continue;
             try
             {
-                var image=await service.With(v=>ClipboardAccess.Image(v.Get(row.Item.Id).Png!,52),token);
-                if(!token.IsCancellationRequested)row.SetImage(image);
+                var png=await service.With(v=>v.Get(row.Item.Id).Png,token);
+                if(png==null || token.IsCancellationRequested)continue;
+                var image=await Task.Run(()=>ClipboardAccess.Image(png,52),token);
+                if(!token.IsCancellationRequested)
+                {
+                    if(thumbCache.Count>=64 && thumbOrder.TryDequeue(out long oldId))thumbCache.Remove(oldId);
+                    thumbCache[row.Item.Id]=image;
+                    thumbOrder.Enqueue(row.Item.Id);
+                    row.SetImage(image);
+                }
             }
             catch(Exception){ /* Keep the image icon if decoding is unavailable. */ }
             finally {decoding.Remove(row);}

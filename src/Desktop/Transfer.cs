@@ -3,6 +3,7 @@ namespace Lumen;
 public partial class App
 {
     Task<ImportResult>? applying;
+    int applyGuard;
     internal async Task<ProfileData> ReadProfile(CancellationToken token)
     {
         if(SnippetsLocked)throw new InvalidOperationException("Unlock or recover your snippets before transferring a profile.");
@@ -14,15 +15,21 @@ public partial class App
 
     internal async Task<ImportResult> ApplyProfile(ProfileData before,ExchangePlan plan,FolderExchange? folder)
     {
-        if(applying!=null || Exiting)throw new InvalidOperationException("Another update is in progress.");
-        await FlushNotes();
-        await writes;
-        if(!await commandWrite.WaitAsync(0))throw new InvalidOperationException("Another update is in progress.");
+        if(Exiting || Interlocked.CompareExchange(ref applyGuard,1,0)!=0)throw new InvalidOperationException("Another update is in progress.");
         try
         {
-            return await CommitProfile(before,plan,folder);
+            await FlushNotes();
+            await writes;
+            if(!await commandWrite.WaitAsync(0))throw new InvalidOperationException("Another update is in progress.");
+            try
+            {
+                if(!await assistantWrite.WaitAsync(0))throw new InvalidOperationException("Another update is in progress.");
+                try { return await CommitProfile(before,plan,folder); }
+                finally { assistantWrite.Release(); }
+            }
+            finally { commandWrite.Release(); }
         }
-        finally{commandWrite.Release();}
+        finally { Interlocked.Exchange(ref applyGuard,0); }
     }
     async Task<ImportResult> CommitProfile(ProfileData before,ExchangePlan plan,FolderExchange? folder)
     {

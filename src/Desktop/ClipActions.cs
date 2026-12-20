@@ -1,5 +1,6 @@
 using System.Text;
 using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using ClipboardItem=Lumen.Windows.Clip;
 
 namespace Lumen;
@@ -24,7 +25,9 @@ public partial class ClipWindow
     {
         if(ranging || closing)return;
         if(e!=null)anchor=active=-1;
-        previewing.Cancel();previewing.Dispose();previewing=CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+        var oldPreview=previewing;
+        previewing=CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
+        try { oldPreview.Cancel(); } catch { }
         var token=previewing.Token;
         Facts.Children.Clear();
         BodyText.Clear();Picture.Source=null;
@@ -37,6 +40,11 @@ public partial class ClipWindow
         if(Current is not ClipRow chosen)return;
         var row=chosen.Item;
         AutomationProperties.SetHelpText(SearchBox,chosen.Accessible);
+        if(AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            LiveClip.Text=chosen.Accessible;
+            UIElementAutomationPeer.CreatePeerForElement(LiveClip)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        }
         try
         {
             var info=await service.With(v=>

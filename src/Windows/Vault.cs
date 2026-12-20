@@ -79,16 +79,34 @@ public sealed partial class Vault : IDisposable
     // Decrypted summaries live only while a user is browsing, never in a disk index.
     readonly Dictionary<long,(string[] Data,string Source,string Title)> summaries=[];
     int cachedChars;
+    long? unpinnedEstimate;
     public void ForgetPreviews(){ClearOrder();summaries.Clear();cachedChars=0;}
     void Invalidate(long id)
     {
         ClearOrder();
+        unpinnedEstimate=null;
         if(summaries.Remove(id,out var item))cachedChars-=item.Data.Sum(s=>s.Length)+item.Source.Length+item.Title.Length;
     }
-    static byte[] Summary(Clip clip,string recognized="")=>Seal(JsonSerializer.SerializeToUtf8Bytes(
-        new[] {clip.Type,clip.Text,recognized,clip.Formatted?"rich":""}));
+    static byte[] Summary(Clip clip,string recognized="")
+    {
+        var bytes=JsonSerializer.SerializeToUtf8Bytes(new[] {clip.Type,clip.Text,recognized,clip.Formatted?"rich":""});
+        try { return Seal(bytes); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
+    }
     static byte[] Seal(byte[] payload) => ProtectedData.Protect(payload,null,DataProtectionScope.CurrentUser);
     static byte[] Open(byte[] payload) => ProtectedData.Unprotect(payload,null,DataProtectionScope.CurrentUser);
+    static string OpenString(byte[] payload)
+    {
+        var clear=Open(payload);
+        try { return Encoding.UTF8.GetString(clear); }
+        finally { CryptographicOperations.ZeroMemory(clear); }
+    }
+    static T? OpenJson<T>(byte[] payload)
+    {
+        var clear=Open(payload);
+        try { return JsonSerializer.Deserialize<T>(clear); }
+        finally { CryptographicOperations.ZeroMemory(clear); }
+    }
     public Vault(string root)
     {
         Directory.CreateDirectory(root);
@@ -97,6 +115,7 @@ public sealed partial class Vault : IDisposable
         using var cmd = db.CreateCommand();
         cmd.CommandText = """
             PRAGMA journal_mode=WAL;
+            PRAGMA synchronous=NORMAL;
             PRAGMA wal_autocheckpoint=512;
             PRAGMA journal_size_limit=4194304;
             PRAGMA secure_delete=ON;
@@ -171,10 +190,13 @@ public sealed partial class Vault : IDisposable
         cmd.Parameters.AddWithValue("$signature",signature);
         var packed=PackLookup([item.Type,item.Text,"",item.Formatted?"rich":""],source,"",signature);
         cmd.Parameters.AddWithValue("$lookup",(object?)packed??DBNull.Value);
-        cmd.Parameters.AddWithValue("$data",Seal(bytes));
-        cmd.Parameters.AddWithValue("$summary",Summary(item));
+        var sealedData=Seal(bytes);
+        var sealedSummary=Summary(item);
+        var sealedSource=Seal(Encoding.UTF8.GetBytes(source));
+        cmd.Parameters.AddWithValue("$data",sealedData);
+        cmd.Parameters.AddWithValue("$summary",sealedSummary);
         cmd.Parameters.AddWithValue("$at",at);
-        cmd.Parameters.AddWithValue("$source",Seal(Encoding.UTF8.GetBytes(source)));
+        cmd.Parameters.AddWithValue("$source",sealedSource);
         CryptographicOperations.ZeroMemory(bytes);
         // Step through SQLITE_DONE. Leaving RETURNING at its first row can bypass
         // the automatic WAL checkpoint even after the reader is disposed.
@@ -182,7 +204,10 @@ public sealed partial class Vault : IDisposable
         if(!rows.Read())throw new InvalidDataException("Clipboard entry was not recorded.");
         long id=rows.GetInt64(0);
         if(rows.Read())throw new InvalidDataException("Unexpected clipboard write result.");
-        Invalidate(id);return id;
+        long? prevEstimate=unpinnedEstimate;
+        Invalidate(id);
+        if(prevEstimate.HasValue)unpinnedEstimate=prevEstimate.Value+sealedData.Length+sealedSummary.Length+sealedSource.Length+(packed?.Length??0)+signature.Length;
+        return id;
     }
     public void SaveRecognition(long id,string text)
     {
@@ -199,7 +224,7 @@ public sealed partial class Vault : IDisposable
     public string RecognizedText(long id)
     {
         using var cmd=db.CreateCommand();cmd.CommandText="SELECT summary FROM clips WHERE id=$id";cmd.Parameters.AddWithValue("$id",id);
-        return cmd.ExecuteScalar() is byte[] data ? JsonSerializer.Deserialize<string[]>(Open(data))?.ElementAtOrDefault(2)??"" : "";
+        return cmd.ExecuteScalar() is byte[] data ? OpenJson<string[]>(data)?.ElementAtOrDefault(2)??"" : "";
     }
     public record Sequence(long Head,int Revision,int Offset,long At);
     public (Clip Item,Sequence Next) Sequential(Sequence? current,long now,int seconds)
@@ -234,7 +259,7 @@ public sealed partial class Vault : IDisposable
             try
             {
                 string source=summaries.TryGetValue(reader.GetInt64(0),out var saved)?saved.Source:
-                    TryLookup(reader,2,out var summary)?summary.Source:Encoding.UTF8.GetString(Open((byte[])reader[1]));
+                    TryLookup(reader,2,out var summary)?summary.Source:OpenString((byte[])reader[1]);
                 if(!string.IsNullOrWhiteSpace(source) && found.Add(source))result.Add(source);
             }
             catch(Exception e)when(e is CryptographicException or InvalidCastException){ }
@@ -256,50 +281,54 @@ public sealed partial class Vault : IDisposable
         if(filter.Before!=long.MaxValue){where.Add("at<$before");cmd.Parameters.AddWithValue("$before",filter.Before);}
         cmd.CommandText="SELECT id,pinned,summary,at,source,title,COALESCE(first_at,at),copies,lookup_v1,signature FROM clips"+
             (where.Count>0?" WHERE "+string.Join(" AND ",where):"")+" ORDER BY pinned DESC,at DESC,copy_order DESC";
-        using var reader=cmd.ExecuteReader();
+        using var cancel=token.Register(()=>SQLitePCL.raw.sqlite3_interrupt(db.Handle));
         List<ClipSummary> rows=[];
         List<(long,byte[])> missing=[];
         int buffered=0;
-        while(reader.Read())
+        try
         {
-            token.ThrowIfCancellationRequested();
-            try
+            using var reader=cmd.ExecuteReader();
+            while(reader.Read())
             {
-                string Decrypt(int index)=>reader.IsDBNull(index)?"":Encoding.UTF8.GetString(Open((byte[])reader[index]));
-                var id=reader.GetInt64(0);
-                var pin=reader.GetBoolean(1);
-                long at=reader.GetInt64(3),first=reader.GetInt64(6);
-                if(at is <-62135596800 or >253402300799 || first is <-62135596800 or >253402300799)
-                    throw new InvalidDataException("Invalid copy date.");
-                if(!summaries.TryGetValue(id,out var summary))
+                token.ThrowIfCancellationRequested();
+                try
                 {
-                    if(!TryLookup(reader,8,out summary))
+                    string Decrypt(int index)=>reader.IsDBNull(index)?"":OpenString((byte[])reader[index]);
+                    var id=reader.GetInt64(0);
+                    var pin=reader.GetBoolean(1);
+                    long at=reader.GetInt64(3),first=reader.GetInt64(6);
+                    if(at is <-62135596800 or >253402300799 || first is <-62135596800 or >253402300799)
+                        throw new InvalidDataException("Invalid copy date.");
+                    if(!summaries.TryGetValue(id,out var summary))
                     {
-                        var data=JsonSerializer.Deserialize<string[]>(Open((byte[])reader[2]));
-                        if(data==null || data.Length<2 || data.Any(x=>x==null))throw new InvalidDataException("Missing clipboard data.");
-                        summary=(data,Decrypt(4),Decrypt(5));
-                        if(missing.Count<1024 && buffered<1048576 && reader[9] is byte[] {Length:32} sig &&
-                           PackLookup(data,summary.Source,summary.Title,sig) is byte[] packet)
+                        if(!TryLookup(reader,8,out summary))
                         {
-                            missing.Add((id,packet));buffered+=packet.Length;
+                            var data=OpenJson<string[]>((byte[])reader[2]);
+                            if(data==null || data.Length<2 || data.Any(x=>x==null))throw new InvalidDataException("Missing clipboard data.");
+                            summary=(data,Decrypt(4),Decrypt(5));
+                            if(missing.Count<1024 && buffered<1048576 && reader[9] is byte[] {Length:32} sig &&
+                               PackLookup(data,summary.Source,summary.Title,sig) is byte[] packet)
+                            {
+                                missing.Add((id,packet));buffered+=packet.Length;
+                            }
                         }
+                        if(summary.Data[0]=="Text")summary.Data[0]=Clip.FromText(summary.Data[1]).Type;
+                        if(cache)Remember(id,summary);
                     }
-                    if(summary.Data[0]=="Text")summary.Data[0]=Clip.FromText(summary.Data[1]).Type;
-                    if(cache)Remember(id,summary);
+                    var info=summary.Data;
+                    if(!filter.Matches(info,summary.Source,summary.Title))continue;
+                    if(offset-->0)continue;
+                    rows.Add(Result(new(id,pin,at,first,reader.GetInt32(7)),summary));
+                    if(rows.Count==limit)break;
                 }
-                var info=summary.Data;
-                if(!filter.Matches(info,summary.Source,summary.Title))continue;
-                if(offset-->0)continue;
-                rows.Add(Result(new(id,pin,at,first,reader.GetInt32(7)),summary));
-                if(rows.Count==limit)break;
-            }
-            catch(Exception e)when(e is CryptographicException or JsonException or InvalidDataException or InvalidCastException or OverflowException)
-            {
-                // Keep the original protected item. One damaged entry must not hide the rest.
-                UnreadableEntries++;
+                catch(Exception e)when(e is CryptographicException or JsonException or InvalidDataException or InvalidCastException or OverflowException)
+                {
+                    // Keep the original protected item. One damaged entry must not hide the rest.
+                    UnreadableEntries++;
+                }
             }
         }
-        reader.Close();
+        catch(SqliteException) when(token.IsCancellationRequested) { throw new OperationCanceledException(token); }
         token.ThrowIfCancellationRequested();
         SaveLookup(missing);
         return rows;
@@ -316,7 +345,7 @@ public sealed partial class Vault : IDisposable
             token.ThrowIfCancellationRequested();
             keyParam.Value=id;
             if(cmd.ExecuteScalar() is not byte[] data)throw new InvalidOperationException("One of the selected entries has expired.");
-            var summary=JsonSerializer.Deserialize<string[]>(Open(data))!;
+            var summary=OpenJson<string[]>(data)!;
             string text=summary[0]=="Image"?summary.ElementAtOrDefault(2)??"":summary[1];
             if(summary[0]=="Image" && string.IsNullOrWhiteSpace(text))throw new InvalidOperationException("Choose images with recognized text.");
             size+=text.Length;
@@ -347,7 +376,7 @@ public sealed partial class Vault : IDisposable
         cmd.CommandText="SELECT payload FROM clips WHERE id=$id";
         cmd.Parameters.AddWithValue("$id",id);
         if (cmd.ExecuteScalar() is not byte[] blob) throw new InvalidOperationException("Clip no longer available.");
-        return JsonSerializer.Deserialize<Clip>(Open(blob))!;
+        return OpenJson<Clip>(blob)!;
     }
     public void Rename(long id,string title)
     {
@@ -402,17 +431,26 @@ public sealed partial class Vault : IDisposable
     }
     public void Retain(int days,long bytes,long now)
     {
-        if(days>0 && Run("DELETE FROM clips WHERE pinned=0 AND at<$id",now-days*86400L)>0)ForgetPreviews();
+        if(days>0 && Run("DELETE FROM clips WHERE pinned=0 AND at<$id",now-days*86400L)>0){ForgetPreviews();unpinnedEstimate=null;}
         if (bytes<=0) return;
+        if(unpinnedEstimate==null)
+        {
+            using var sum=db.CreateCommand();
+            sum.CommandText=$"SELECT COALESCE(SUM({StoredSize}),0) FROM clips WHERE pinned=0";
+            unpinnedEstimate=(long)sum.ExecuteScalar()!;
+        }
+        if(unpinnedEstimate<=bytes)return;
         if(Run($"""
             DELETE FROM clips WHERE id IN (SELECT id FROM (
                 SELECT id,SUM({StoredSize}) OVER (ORDER BY at DESC,copy_order DESC) AS used FROM clips WHERE pinned=0
             ) WHERE used>$id)
             """,bytes)>0)ForgetPreviews();
+        unpinnedEstimate=null;
     }
     int Run(string sql,long? id=null)
     {
         ClearOrder();
+        unpinnedEstimate=null;
         using var cmd=db.CreateCommand();
         cmd.CommandText=sql;
         if(id.HasValue) cmd.Parameters.AddWithValue("$id",id.Value);
@@ -433,17 +471,11 @@ public sealed record Snippet(string Id,string Name,string Alias,string Folder,st
     public static Snippet[] Load(string root)
     {
         string file=Path.Combine(root,"snippets.dat");
-        if (!File.Exists(file)) return [];
-        return JsonSerializer.Deserialize<Snippet[]>(ProtectedData.Unprotect(File.ReadAllBytes(file),null,DataProtectionScope.CurrentUser)) ?? [];
+        return PrivateStore.Read<Snippet[]>(file) ?? [];
     }
     public static void Save(string root,Snippet[] snippets)
     {
-        Directory.CreateDirectory(root);
-        string file=Path.Combine(root,"snippets.dat");
-        var sealedBytes=ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(snippets),null,DataProtectionScope.CurrentUser);
-        File.WriteAllBytes(file+".new",sealedBytes);
-        if (File.Exists(file)) File.Replace(file+".new",file,file+".bak");
-        else File.Move(file+".new",file);
+        PrivateStore.Write(Path.Combine(root,"snippets.dat"),snippets);
     }
     public (string Text,int Left) Expand(DateTime now,string clipboard,IReadOnlyDictionary<string,string> prompts)
     {

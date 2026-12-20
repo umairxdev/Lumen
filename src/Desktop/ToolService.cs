@@ -27,10 +27,20 @@ public partial class App
     }
     internal async Task SaveServers(McpHost[] hosts)
     {
-        await Task.Run(()=>{foreach(var host in hosts)host.Validate();Disk.Save(HostsFile,hosts);});
-        Servers=hosts;
-        await SaveAssistant(Assistant with{Allowed=Assistant.Allowed.Where(key=>!key.StartsWith("mcp:") ||
-            hosts.Any(x=>key.StartsWith("mcp:"+x.Id+"/",StringComparison.Ordinal))).ToArray()});
+        if(Exiting)return;
+        await assistantWrite.WaitAsync();
+        try
+        {
+            await Task.Run(()=>{foreach(var host in hosts)host.Validate();Disk.Save(HostsFile,hosts);});
+            Servers=hosts;
+            var next=Assistant with{Allowed=Assistant.Allowed.Where(key=>!key.StartsWith("mcp:") ||
+                hosts.Any(x=>key.StartsWith("mcp:"+x.Id+"/",StringComparison.Ordinal))).ToArray()};
+            await Task.Run(()=>{next.CheckTools();Disk.Save(Path.Combine(Root,"assistant.json"),next);});
+            Assistant=next;
+            PlanDaily();
+            Palette.UpdateResults();
+        }
+        finally{assistantWrite.Release();}
     }
     internal ToolPolicy Permissions()
     {
@@ -56,7 +66,9 @@ public partial class App
     internal void ClearTools(){ToolHistory=[];StoreHistory();}
     internal void ResetToolSession()
     {
-        ToolStop.Cancel();ToolStop.Dispose();ToolStop=new();
+        var old=ToolStop;
+        ToolStop=new();
+        try{old.Cancel();}catch{}
         dailyResults.Clear();
         PlanDaily();
     }
@@ -158,9 +170,9 @@ public partial class App
             return matches.Length==0?"No matching files.":string.Join("\n",matches.Take(12).Select(x=>x.Item.Target));
         }
         if(Config.Offline || Commands.SafeMode)throw new UnauthorizedAccessException();
-        if(id.StartsWith("addon:") && id[6..].Split('/') is [var folder,var name])
+        if(id.StartsWith("addon:") && id[6..].Split('/') is [var key,var name])
         {
-            var addon=Commands.Installed.Single(a=>a.Folder==folder && a.Enabled && a.Package.Permissions.Contains("tools"));
+            var addon=Commands.Installed.Single(a=>(a.Package.Id==key || a.Folder==key) && a.Enabled && a.Package.Permissions.Contains("tools"));
             var command=addon.Package.Commands.Single(c=>c.Id==name && c.Output=="text");
             var result=await CommandHost.Invoke(Root,addon,command,call.Arguments,Config.Offline,token);
             return result.Text;

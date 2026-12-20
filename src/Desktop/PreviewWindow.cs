@@ -46,12 +46,13 @@ public sealed class PreviewWindow : ToolWindow
             if(ext is ".png" or ".jpg" or ".jpeg" or ".bmp" or ".webp" or ".gif" or ".tif" or ".tiff" or ".pdf")
             {
                 int pages=1;
+                int decodeWidth=(int)Math.Ceiling(720*VisualTreeHelper.GetDpi(this).DpiScaleX);
                 var bitmap=await Task.Run(async ()=>
                 {
                     var data=await MediaClient.Read(path,64*1024*1024,token);
                     var png=await MediaClient.Run(ext==".pdf"?"pdf":"image",data,token,page);
                     if(ext==".pdf") { pages=BitConverter.ToInt32(png);png=png[4..]; }
-                    return ClipboardAccess.Image(png);
+                    return ClipboardAccess.Image(png,decodeWidth);
                 },token);
                 if(token.IsCancellationRequested)return;
                 current=page;

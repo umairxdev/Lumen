@@ -17,14 +17,18 @@ public sealed class FocusGuard : IDisposable
         var names=excluded.Split(';',StringSplitOptions.TrimEntries|StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.OrdinalIgnoreCase);
         handler=async (_,_,window,_,_,_,_)=>
         {
-            GetWindowThreadProcessId(window,out int pid);
-            if(pid==0) return;
-            string name=await Task.Run(()=>
+            try
             {
-                try { using var p=Process.GetProcessById(pid);return p.ProcessName; }
-                catch(Exception){return "";}
-            });
-            if(hook!=0 && (names.Contains(name)||names.Contains(name+".exe")) && Native.GetForegroundWindow()==window) redirect(name);
+                GetWindowThreadProcessId(window,out int pid);
+                if(pid==0) return;
+                string name=await Task.Run(()=>
+                {
+                    try { using var p=Process.GetProcessById(pid);return p.ProcessName; }
+                    catch(Exception){return "";}
+                });
+                if(hook!=0 && (names.Contains(name)||names.Contains(name+".exe")) && Native.GetForegroundWindow()==window) redirect(name);
+            }
+            catch { }
         };
         if(names.Count>0)
         {

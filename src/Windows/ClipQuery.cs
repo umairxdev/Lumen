@@ -20,6 +20,7 @@ internal sealed class ClipQuery
     internal long Before{get;private set;}=long.MaxValue;
     internal bool? Pinned{get;}
     internal bool Impossible{get;}
+    internal bool HasTerms=>terms.Count>0;
     static bool Has(string text,string part)=>text.Contains(part,StringComparison.OrdinalIgnoreCase);
     static string Kind(string name)=>name.ToLowerInvariant() switch
     {

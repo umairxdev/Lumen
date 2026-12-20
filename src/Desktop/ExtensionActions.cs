@@ -125,6 +125,13 @@ public sealed partial class ExtensionsWindow
         if(!Confirm("Remove "+addon.Package.Name+" and its installed files?"+effect))return;
         Perform(async token=>{
             await AppState.SaveCommands(lib with{Installed=lib.Installed.Where(x=>x!=addon).ToArray()});
+            var prefixPkg="addon:"+addon.Package.Id+"/";
+            var prefixFolder="addon:"+addon.Folder+"/";
+            if(AppState.Assistant.Allowed.Any(k=>k.StartsWith(prefixPkg,StringComparison.Ordinal) || k.StartsWith(prefixFolder,StringComparison.Ordinal)))
+            {
+                var pruned=AppState.Assistant.Allowed.Where(k=>!k.StartsWith(prefixPkg,StringComparison.Ordinal) && !k.StartsWith(prefixFolder,StringComparison.Ordinal)).ToArray();
+                try { await AppState.SaveAssistant(AppState.Assistant with{Allowed=pruned}); } catch { }
+            }
             Reload();
             await Task.Run(()=>addon.RemoveFiles(AppState.Root),token);
         },true);

@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Globalization;
 using System.Text.RegularExpressions;
 
@@ -5,6 +6,7 @@ namespace Lumen.Core;
 
 public static partial class Calculator
 {
+    static readonly SearchValues<char> MathOperators = SearchValues.Create("+-*/^%(");
     static readonly Dictionary<string,(string Dimension,double Factor,double Offset)> Units = UnitsTable();
     static Dictionary<string,(string,double,double)> UnitsTable()
     {
@@ -114,7 +116,12 @@ public static partial class Calculator
             bool explicitMath = q.StartsWith('=');
             if (explicitMath) q = q[1..];
             q = q.Replace(" plus ","+").Replace(" minus ","-").Replace(" times ","*").Replace(" divided by ","/").Replace("% of ","%*").Replace('×','*').Replace('÷','/');
-            if (!explicitMath && q != "pi" && q.IndexOfAny(['+','-','*','/','^','%','(']) < 0) return null;
+            if (!explicitMath && q != "pi")
+            {
+                var span = q.AsSpan();
+                if (span.IndexOfAny(MathOperators) < 0) return null;
+                if (span.IndexOfAnyInRange('0', '9') < 0 && !span.Contains('(') && !span.Contains("pi", StringComparison.Ordinal)) return null;
+            }
             if (culture.NumberFormat.NumberDecimalSeparator == ",") q = q.Replace(',','.');
             var answer = new Expression(q).Read();
             return double.IsFinite(answer) ? Answer(Format(answer)) : null;

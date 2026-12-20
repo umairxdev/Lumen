@@ -50,7 +50,7 @@ public partial class Settings
         var count=Studio.Text("",12,"Muted");
         AutomationProperties.SetLiveSetting(count,AutomationLiveSetting.Polite);
         Studio.Dock(footer,count,System.Windows.Controls.Dock.Right);
-        footer.Children.Add(Studio.Text("Enter to edit an alias or shortcut",12,"Muted"));
+        footer.Children.Add(Studio.Text("Enter to edit · Del to clear an alias or shortcut",12,"Muted"));
         Page.Children.Add(footer);
         frame.Height=Math.Max(164,(ActualHeight>0?ActualHeight:Height)-206);
         Scroll.SizeChanged+=Resize;
@@ -113,6 +113,14 @@ public partial class Settings
         };
         list.PreviewKeyDown+=(_,e)=>{
             if(e.Key==Key.Enter){e.Handled=true;Edit();}
+            if(e.Key==Key.Delete && list.SelectedItem is BindingRow row && row.Assigned)
+            {
+                e.Handled=true;
+                var existing=app.Config.For(row.Entry);
+                Update(app.Config.Update(row.Entry,existing with{Alias="",Shortcut=""}),true);
+                LoadRows();Fill(row.Entry.Id);
+                Notice($"Cleared binding for {row.Entry.Title}.");
+            }
             if(e.Key==Key.Up && list.SelectedIndex==0){e.Handled=true;filter.Focus();}
         };
         filter.TextChanged+=(_,_)=>Fill(FocusedCommand);
@@ -122,6 +130,7 @@ public partial class Settings
             {
                 e.Handled=true;
                 if(e.Key==Key.Up)list.SelectedIndex=list.Items.Count-1;
+                else if(e.Key==Key.Down && list.SelectedIndex==0 && list.Items.Count>1)list.SelectedIndex=1;
                 list.ScrollIntoView(list.SelectedItem);
                 list.UpdateLayout();
                 (list.ItemContainerGenerator.ContainerFromItem(list.SelectedItem) as ListBoxItem)?.Focus();

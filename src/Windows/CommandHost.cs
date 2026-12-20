@@ -11,7 +11,8 @@ public static class LocalProcess
     // Consumers pass individually validated file names and arguments. ShellExecute is always off.
     public static ProcessStartInfo StartInfo(string executable,string directory,bool inherit=false)
     {
-        if(!Apps.Local(executable) || !File.Exists(executable) || !executable.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))
+        if(!Apps.Local(executable) || !File.Exists(executable) || !executable.EndsWith(".exe",StringComparison.OrdinalIgnoreCase) ||
+            File.GetAttributes(executable).HasFlag(FileAttributes.ReparsePoint))
             throw new FileNotFoundException("Choose an installed local executable.");
         var info=new ProcessStartInfo(executable) {WorkingDirectory=directory,UseShellExecute=false,
             RedirectStandardInput=true,RedirectStandardOutput=true,RedirectStandardError=true,CreateNoWindow=true,
@@ -43,7 +44,7 @@ public static class LocalProcess
             try {if(!process.HasExited)process.Kill(true);}catch(Exception e) when(e is InvalidOperationException or System.ComponentModel.Win32Exception or AggregateException){}
         }
         using var stop=cancel.Register(End);
-        async Task<string> Drain(StreamReader reader,int limit,IProgress<string>? feed=null)
+        async Task<string> Drain(StreamReader reader,int limit,bool killOnOverflow,IProgress<string>? feed=null)
         {
             var result=new StringBuilder();
             char[] buffer=new char[4096];
@@ -51,7 +52,13 @@ public static class LocalProcess
             {
                 int n=await reader.ReadAsync(buffer.AsMemory(),cancel).ConfigureAwait(false);
                 if(n==0)break;
-                if(result.Length+n>limit){End();throw new InvalidDataException("Worker output exceeded its size limit.");}
+                if(result.Length+n>limit)
+                {
+                    if(killOnOverflow){End();throw new InvalidDataException("Worker output exceeded its size limit.");}
+                    int take=Math.Max(0,limit-result.Length);
+                    if(take>0)result.Append(buffer,0,take);
+                    continue;
+                }
                 result.Append(buffer,0,n);
                 feed?.Report(new string(buffer,0,n));
             }
@@ -59,15 +66,15 @@ public static class LocalProcess
         }
         try
         {
-            var stdout=Drain(process.StandardOutput,maxChars,stream);
-            var stderr=Drain(process.StandardError,32768);
+            var stdout=Drain(process.StandardOutput,maxChars,true,stream);
+            var stderr=Drain(process.StandardError,32768,false);
             try
             {
                 if(binary!=null)await process.StandardInput.BaseStream.WriteAsync(binary,cancel).ConfigureAwait(false);
                 else if(input.Length>0)await process.StandardInput.WriteLineAsync(input.AsMemory(),cancel).ConfigureAwait(false);
                 process.StandardInput.Close();
             }
-            catch(IOException)when(process.HasExited){ }
+            catch(IOException){ }
             await Task.WhenAll(stdout,stderr,process.WaitForExitAsync(cancel)).WaitAsync(cancel).ConfigureAwait(false);
             if(process.ExitCode!=0)
             {
@@ -109,18 +116,37 @@ public static class CommandHost
                 _=>throw new InvalidOperationException("Unknown interpreter.")
             };
             if(command.Runtime=="python" && string.IsNullOrWhiteSpace(exe))throw new InvalidOperationException("Choose python.exe in extension settings.");
-            var info=LocalProcess.StartInfo(exe,dir,addon.InheritEnvironment);
-            void Add(params string[] values){foreach(var arg in values)info.ArgumentList.Add(arg);}
-            // Only vetted literal script names go to CMD. Dynamic input never enters a command line.
-            if(command.Runtime=="cmd")Add("/d","/v:off","/q","/c",command.File);
-            if(command.Runtime=="powershell")Add("-NoLogo","-NonInteractive","-NoProfile","-File",path);
-            if(command.Runtime=="python")Add("-I","-B","-X","utf8",path);
-            foreach(var (name,value) in args)info.Environment["LUMEN_ARG_"+name]=value;
-            foreach(var (name,value) in settings)info.Environment["LUMEN_SETTING_"+name]=value;
-            info.Environment["LUMEN_COMMAND"]=command.Id;
-            info.Environment["LUMEN_OFFLINE"]=offline?"1":"0";
-            var request=JsonSerializer.Serialize(new {api=1,command=command.Id,arguments=args,settings,offline});
-            var output=await LocalProcess.Run(info,request,TimeSpan.FromSeconds(command.Timeout),token);
-            return CommandResult.Read(command.Output,output);
+            var locks=new List<FileStream>(addon.Hashes.Count);
+            try
+            {
+                foreach(string file in addon.Hashes.Keys)
+                    locks.Add(new FileStream(Path.Combine(dir,file),FileMode.Open,FileAccess.Read,FileShare.Read));
+                // Re-verify once handles are locked to prevent TOCTOU swap before launch.
+                addon.Verify(root);
+                var info=LocalProcess.StartInfo(exe,dir,addon.InheritEnvironment);
+                void Add(params string[] values){foreach(var arg in values)info.ArgumentList.Add(arg);}
+                // Only vetted literal script names go to CMD. Dynamic input never enters a command line or CMD env vars.
+                if(command.Runtime=="cmd")Add("/d","/v:off","/q","/c",command.File);
+                if(command.Runtime=="powershell")Add("-NoLogo","-NonInteractive","-NoProfile","-File",path);
+                if(command.Runtime=="python")Add("-I","-B","-X","utf8",path);
+                if(command.Runtime!="cmd")
+                {
+                    int envChars=0;
+                    foreach(var (name,value) in args)
+                    {
+                        if(envChars+value.Length<=20000){info.Environment["LUMEN_ARG_"+name]=value;envChars+=value.Length+name.Length+10;}
+                    }
+                    foreach(var (name,value) in settings)
+                    {
+                        if(envChars+value.Length<=24000){info.Environment["LUMEN_SETTING_"+name]=value;envChars+=value.Length+name.Length+14;}
+                    }
+                }
+                info.Environment["LUMEN_COMMAND"]=command.Id;
+                info.Environment["LUMEN_OFFLINE"]=offline?"1":"0";
+                var request=JsonSerializer.Serialize(new {api=1,command=command.Id,arguments=args,settings,offline});
+                var output=await LocalProcess.Run(info,request,TimeSpan.FromSeconds(command.Timeout),token);
+                return CommandResult.Read(command.Output,output);
+            }
+            finally { foreach(var stream in locks)stream.Dispose(); }
         },token);
 }

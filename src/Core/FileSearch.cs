@@ -43,7 +43,13 @@ public sealed partial class FileIndex
         if (!q.Valid) return [];
         token.ThrowIfCancellationRequested();
         var conn = readerDb ??= new SqliteConnection(read);
-        if(conn.State!=System.Data.ConnectionState.Open)conn.Open();
+        if(conn.State!=System.Data.ConnectionState.Open)
+        {
+            conn.Open();
+            using var pragma = conn.CreateCommand();
+            pragma.CommandText = "PRAGMA cache_size=-16384; PRAGMA temp_store=MEMORY; PRAGMA mmap_size=268435456;";
+            pragma.ExecuteNonQuery();
+        }
         using var cancel = token.Register(() => SQLitePCL.raw.sqlite3_interrupt(conn.Handle));
         var start=System.Diagnostics.Stopwatch.GetTimestamp();
         SQLitePCL.raw.sqlite3_progress_handler(conn.Handle,4096,_=>token.IsCancellationRequested || System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds>300 ? 1:0,null);
@@ -97,7 +103,8 @@ public sealed partial class FileIndex
                 }
                 Filter("instr(upper(f.path),upper($literalDir))>0","$literalDir",q.Parent);
             }
-            cmd.CommandText = "SELECT f.path,f.folder FROM " + (grams ? "grams CROSS JOIN files f ON f.id=grams.rowid" : "files f" + (prefix ? " INDEXED BY byname" : "")) +
+            bool forceNameIndex = prefix && q.Extension == "" && !q.After.HasValue && !q.Before.HasValue;
+            cmd.CommandText = "SELECT f.path,f.folder FROM " + (grams ? "grams CROSS JOIN files f ON f.id=grams.rowid" : "files f" + (forceNameIndex ? " INDEXED BY byname" : "")) +
                 (conditions.Count > 0 ? " WHERE (" + string.Join(") AND (",conditions) + ")" : "") +
                 (grams ? "" : prefix ? " ORDER BY f.key" : " ORDER BY f.modified DESC") + " LIMIT 96";
             using var reader = cmd.ExecuteReader();

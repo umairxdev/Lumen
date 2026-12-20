@@ -62,6 +62,7 @@ internal static class AgentChecks
         check((await Run([math,save])).Split("6.21").Length==3,"reviewed chain passes result to the next step");
         string proposal="""[{"tool":"calculate","arguments":{"expression":"18+24"}}]""";
         check((await Run(ToolPlan.ParseSuggestion(proposal,policy),ToolOrigin.Suggestion)).EndsWith("42"),"read-only structured proposal");
+        check((await Run(ToolPlan.ParseSuggestion("```json\n"+proposal+"\n```",policy),ToolOrigin.Suggestion)).EndsWith("42"),"fenced read-only structured proposal");
         foreach(string invalid in new[]{proposal.Replace("18+24","1").Replace("}]"," ,\"approved\":true}]"),proposal.Replace("\"18+24\"","42"),
             proposal.Replace("\"arguments\"","\"tool\":\"agenda\",\"arguments\""),proposal.Replace("expression","extra"),injection,"{}"})
         {
@@ -82,7 +83,7 @@ internal static class AgentChecks
         const string output="""{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"ok"}]}}""";
         var requests=new StringWriter();
         McpSession Session(string input)=>new(new StringReader(input),requests);
-        string responses=hello+"\n"+listing+"\n"+output+"\n";
+        string responses="{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"notifications/message\"}\n"+hello+"\n"+listing+"\n"+output+"\n";
         var found=await Session(responses).Discover(default);
         check(found.Length==1 && found[0].Fields.Length==2,"MCP rejects unsupported schemas");
         requests.GetStringBuilder().Clear();

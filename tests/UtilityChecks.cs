@@ -14,7 +14,7 @@ static class UtilityChecks
         check(MathResult("2024-02-28 + 1 day")=="2024-02-29","calendar math");
         check(MathResult("10:00 utc to karachi")?.EndsWith("15:00")==true,"time zone");
         check(Calculator.Evaluate("1,5+1",culture:CultureInfo.GetCultureInfo("de-DE"))?.Target=="2,5","locale");
-        check(new[] { "1/0","1)","shell(7)","sqrt(-1)","5 km in kg",new string('(',70)+"2"+new string(')',70), "10 aaa to xyz" }.All(q=>MathResult(q)==null),"invalid input rejected");
+        check(new[] { "1/0","1)","shell(7)","sqrt(-1)","5 km in kg",new string('(',70)+"2"+new string(')',70), "10 aaa to xyz", "vs-code", "my-app" }.All(q=>MathResult(q)==null),"invalid input rejected");
         var rates=Rates.Read("2020-01-01\nXXX,1\nYYY,2");
         check(Calculator.Evaluate("3 xxx to yyy",rates) is { Target: "6" } r && r.Subtitle.Contains("stale"),"synthetic stale rate");
         check(Rates.Read("<Data><Day time='2020-01-01'><Rate currency='TST' rate='1.2'/></Day></Data>").Values.Count==2,"rate XML");

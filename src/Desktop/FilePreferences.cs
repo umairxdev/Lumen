@@ -40,6 +40,12 @@ public partial class Settings
             string value=input.Text.Trim();
             if(value=="")return;
             if(value.Any(char.IsControl)){Notice("Use a name or path on one line.",true);return;}
+            if(app.Config.Exclude.Contains(value,StringComparer.OrdinalIgnoreCase))
+            {
+                input.Clear();
+                Notice("Already excluded.");
+                return;
+            }
             await ChangeLocations(app.Roots,[..app.Config.Exclude,value]);
         }
         var add=Icon("\uE710","Add exclusion",AddRule);add.IsEnabled=false;add.Margin=new(6,0,0,0);
@@ -54,7 +60,6 @@ public partial class Settings
     }
     async Task ChangeLocations(string[] roots,string[] exclude)
     {
-        if(app.Config.Paused){Notice("Resume indexing to change locations.",true);return;}
         await Change(async ()=>{
             var valid=await Task.Run(()=>{
                 var existing=app.Roots.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -71,8 +76,9 @@ public partial class Settings
             string[] rules=exclude.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             if(valid.SequenceEqual(app.Roots) && rules.SequenceEqual(app.Config.Exclude))return;
             var next=app.Config with{Roots=valid,Exclude=rules};
-            await app.Files.Configure(next);
+            if(!app.Config.Paused)await app.Files.Configure(next);
             app.Roots=valid;Update(next);
+            if(app.Config.Paused)Notice("Saved. Changes will apply when indexing resumes.");
         });
     }
 }

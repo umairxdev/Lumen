@@ -209,6 +209,10 @@ static class ProtectedChecks
                     "an edited clip cannot return stale search hits");
                 vault.Put(Clip.FromText(new string('A',24000)+" trailingmarker"),today,"Long");
                 check(vault.Search("trailingmarker",default).Count==1,"large uncached entries stay searchable to the end");
+                vault.ForgetPreviews();
+                while(vault.PrepareSearch(default)){}
+                check(vault.Search("trailingmarker",default,cache:true).Count==1 && vault.Search("",default,cache:true).Count>=2,
+                    "large entries preserve the in-memory browse cache and remain searchable");
             }
             using(var db=new Microsoft.Data.Sqlite.SqliteConnection(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder{
                 DataSource=Path.Combine(temp,"clipboard.db"),Pooling=false}.ToString()))

@@ -26,8 +26,13 @@ public partial class Settings
             static Color ColorOf(string hex)=>(Color)ColorConverter.ConvertFromString(hex);
             var thumb=new Grid{Height=59};
             var gradient=new LinearGradientBrush(ColorOf(colors.Item2),ColorOf(colors.Item1),68);
+            if(gradient.CanFreeze)gradient.Freeze();
             var scene=new StackPanel{Margin=new(10,8,10,8),VerticalAlignment=VerticalAlignment.Center};
-            Brush accent=new SolidColorBrush(ColorOf(colors.Item3));
+            var accentSolid=new SolidColorBrush(ColorOf(colors.Item3));
+            if(accentSolid.CanFreeze)accentSolid.Freeze();
+            Brush accent=accentSolid;
+            var rowGlow=new SolidColorBrush(ColorOf(colors.Item3)){Opacity=.14};
+            if(rowGlow.CanFreeze)rowGlow.Freeze();
             for(int i=0;i<3;i++)
             {
                 var line=new DockPanel{Height=i==0?14:12};
@@ -36,7 +41,7 @@ public partial class Settings
                 var streak=new Border{Height=3,CornerRadius=new(2),Background=accent,
                     HorizontalAlignment=HorizontalAlignment.Left,Width=i==0?51:i==1?34:41,Opacity=i==1?.93:.53};
                 line.Children.Add(streak);
-                scene.Children.Add(new Border{CornerRadius=new(4),Child=line,Background=i==1?new SolidColorBrush(ColorOf(colors.Item3)){Opacity=.14}:null});
+                scene.Children.Add(new Border{CornerRadius=new(4),Child=line,Background=i==1?rowGlow:null});
             }
             thumb.Children.Add(new Border{CornerRadius=new(8),BorderThickness=new(active?2:1),
                 Background=gradient,BorderBrush=(Brush)FindResource(active?"Accent":"GlassRule"),Child=scene});
@@ -96,7 +101,13 @@ public partial class Settings
     }
     void FilesPage()
     {
-        var g=Group(Page,"Index",app.IndexState);
+        var g=Group(Page,"Index");
+        var statusLine=Studio.Text(app.IndexState==""?"Ready":app.IndexState,12,"Muted");
+        statusLine.Margin=new(4,6,6,0);
+        Page.Children.Add(statusLine);
+        void OnProgress(string state)=>Dispatcher.InvokeAsync(()=>statusLine.Text=state==""?"Ready":state);
+        app.Files.Progress+=OnProgress;
+        statusLine.Unloaded+=(_,_)=>app.Files.Progress-=OnProgress;
         Row(g,"Pause indexing",Switch(app.Config.Paused,async paused=>await Change(async ()=>{
             Update(app.Config with{Paused=paused});
             await app.Files.Configure(app.Config with{Roots=app.Roots});

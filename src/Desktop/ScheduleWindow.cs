@@ -91,7 +91,9 @@ public sealed partial class ScheduleWindow:Window
     async void Refresh()
     {
         if(!IsLoaded || lifetime.IsCancellationRequested)return;
-        request.Cancel();request.Dispose();request=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        var oldReq=request;
+        request=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token);
+        try{oldReq.Cancel();}catch{}
         var token=request.Token;
         var selected=Current;
         var date=month.Date;

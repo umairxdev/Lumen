@@ -14,9 +14,9 @@ public sealed partial class ClockWindow:Window
     readonly ActionShelf shelf;
     readonly TextBlock value,label,next,hint,heading;
     readonly TextBox duration;
-    readonly Button primary,secondary,compact,tune;
+    readonly Button primary,secondary,extraBtn,compact,tune;
     readonly Border choices;
-    readonly StackPanel durationRow;
+    readonly StackPanel durationRow,presetRow;
     readonly Grid face;
     readonly ShapePath ring;
     readonly Dictionary<string,Button> modes=[];
@@ -84,14 +84,24 @@ public sealed partial class ClockWindow:Window
         durationRow.Children.Add(duration);durationRow.Children.Add(Icon("\uE710","Add five minutes",()=>Adjust(5),12));
         tune=Icon("\uE713","Choose distracting apps",Rules,14);tune.Margin=new(6,0,0,0);durationRow.Children.Add(tune);
         main.Children.Add(durationRow);
+        presetRow=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,Margin=new(0,6,0,0)};
+        foreach(string preset in new[]{"5m","15m","25m","45m"})
+        {
+            string val=preset;
+            var chip=Describe(new Button{Content=val,Style=(Style)FindResource("QuietButton"),FontSize=11.5,Padding=new(8,2,8,2),MinHeight=24,Margin=new(3,0,3,0)},val+" preset");
+            chip.Click+=(_,_)=>{duration.Text=val;};
+            presetRow.Children.Add(chip);
+        }
+        main.Children.Add(presetRow);
         hint=Text("",12,"Muted");
         hint.TextAlignment=TextAlignment.Center;hint.Margin=new(4,7,4,11);hint.TextWrapping=TextWrapping.Wrap;hint.MaxHeight=36;
         AutomationProperties.SetLiveSetting(hint,AutomationLiveSetting.Polite);main.Children.Add(hint);
         var controls=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center};
         primary=Small("Start",Act);primary.MinWidth=111;primary.Height=34;primary.FontSize=13.5;
         primary.SetResourceReference(BackgroundProperty,"Accent");primary.SetResourceReference(ForegroundProperty,"OnAccent");
-        secondary=Small("Stop",Stop);secondary.MinWidth=86;secondary.Height=34;secondary.Margin=new(9,0,0,0);
-        controls.Children.Add(primary);controls.Children.Add(secondary);main.Children.Add(controls);
+        secondary=Small("Stop",Stop);secondary.MinWidth=80;secondary.Height=34;secondary.Margin=new(8,0,0,0);
+        extraBtn=Small("Lap",ExtraAction);extraBtn.MinWidth=68;extraBtn.Height=34;extraBtn.Margin=new(8,0,0,0);
+        controls.Children.Add(primary);controls.Children.Add(secondary);controls.Children.Add(extraBtn);main.Children.Add(controls);
         PreviewKeyDown+=Keys;
         timer.Tick+=(_,_)=>Tick();
         IsVisibleChanged+=(_,_)=>{if(!IsVisible)timer.Stop();else if(IsLoaded)Tick();};
@@ -130,8 +140,19 @@ public sealed partial class ClockWindow:Window
     }
     void Adjust(int delta)
     {
-        double minutes=(Draft()?.LengthSeconds??0)/60;
+        double secs=Draft()?.LengthSeconds??0;
+        if(delta<0 && secs>0 && secs<=60){duration.Text=Math.Max(5,(int)secs-10)+"s";return;}
+        double minutes=secs/60;
         duration.Text=Math.Clamp((int)Math.Ceiling(minutes)+delta,1,999999)+"m";
+    }
+    void ExtraAction()
+    {
+        if(mode=="watch"){Lap();return;}
+        if(Item is not Appointment active)return;
+        var updated=active.PausedSeconds.HasValue
+            ? active with { PausedSeconds=active.PausedSeconds.Value+300, LengthSeconds=active.LengthSeconds+300 }
+            : active with { Start=active.Start.AddMinutes(5), LengthSeconds=active.LengthSeconds+300 };
+        app.AddTimer(updated,distractions);
     }
     void Refresh()
     {
@@ -147,20 +168,25 @@ public sealed partial class ClockWindow:Window
         face.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         label.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         durationRow.Visibility=watch || started || mini?Visibility.Collapsed:Visibility.Visible;
+        presetRow.Visibility=durationRow.Visibility;
         tune.Visibility=focus?Visibility.Visible:Visibility.Collapsed;
         primary.Content=running?"Pause":started?"Resume":"Start "+(mode=="watch"?"watch":captions[mode].ToLowerInvariant());
         secondary.Content=watch?"Reset":"Stop";
         secondary.Visibility=started?Visibility.Visible:Visibility.Collapsed;
+        extraBtn.Content=watch?"Lap":"+5m";
+        extraBtn.Visibility=!mini && ((watch && running) || (!watch && started))?Visibility.Visible:Visibility.Collapsed;
         label.Text=watch?running?"Running":"Stopwatch":active?.PausedSeconds!=null?"Paused":active?.Title??captions[mode];
         label.ToolTip=label.Text;
         hint.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
         if(active!=null)hint.Text=running?"Ends at "+active.Start.LocalDateTime.ToString("t")+(app.Guarded && focus?"  ·  App reminders on":""):"Paused";
-        else if(watch)hint.Text=app.Laps.Count>0?$"Lap {app.Laps.Count}  ·  {Format(app.Laps[^1].TotalSeconds)}":"Press Ctrl + L to record a lap";
+        else if(watch)hint.Text=app.Laps.Count>0?$"Lap {app.Laps.Count}  ·  {Format(app.Laps[^1].TotalSeconds)}":"Press Ctrl + L or Lap to record a split";
         else if(focus)hint.Text=distractions.Length==0?"No distracting apps selected":"App reminders  ·  "+distractions.Replace(";"," · ");
         else hint.Text="Use s for seconds, m for minutes or h for hours";
-        var scheduled=app.Events.FirstOrDefault(e=>e.Scheduled && e.Start>DateTimeOffset.Now);
+        var scheduled=app.Events.FirstOrDefault(e=>e.Scheduled && !e.Done && e.Start>DateTimeOffset.Now);
+        int runningTimers=app.Events.Count(e=>!e.Scheduled && !e.Done);
         var other=app.ActiveFocus;
         next.Text=other!=null && other.Id!=active?.Id?other.Title+"  ·  Ctrl + K to switch or end focus":
+            runningTimers>1?$"{runningTimers} active timers  ·  Ctrl + K to switch":
             scheduled==null?"Actions   Ctrl K      ·      Compact view   Ctrl M":"Up next   ·   "+scheduled.Display;
         next.ToolTip=next.Text;
         footer.Visibility=mini?Visibility.Collapsed:Visibility.Visible;
@@ -238,8 +264,10 @@ public sealed partial class ClockWindow:Window
         if(dialog.ShowDialog()!=true)return;
         try
         {
-            if(Item is Appointment a && a.Type is "focus" or "pomodoro")app.AddTimer(a,dialog.Value);
-            distractions=dialog.Value;Refresh();
+            distractions=dialog.Value;
+            app.SaveDistractions(distractions);
+            if(Item is Appointment a && a.Type is "focus" or "pomodoro")app.AddTimer(a,distractions);
+            Refresh();
         }
         catch(Exception ex){hint.Text=ex.Message;}
     }
@@ -309,25 +337,30 @@ internal sealed class FocusRules:ToolWindow
     {
         names=initial.Split(';',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries).ToList();
         rows=Studio.Group(Form,"During focus","When you open one of these apps, the timer comes to the front. You can pause here or end focus from the tray.");
+        var input=Field("Process name (e.g. discord, chrome)");
+        void AddName(string raw)
+        {
+            string name=raw.Trim();
+            if(name.EndsWith(".exe",StringComparison.OrdinalIgnoreCase))name=name[..^4];
+            if(name=="" || name.Contains(';') || name.Equals(Brand.Name,StringComparison.OrdinalIgnoreCase))return;
+            if(!names.Contains(name,StringComparer.OrdinalIgnoreCase))names.Add(name);
+        }
         void ShowApps()
         {
             rows.Children.Clear();
             foreach(string name in names.ToArray())
                 Studio.Row(rows,name,Studio.Icon("\uE738","Remove "+name,()=>{names.Remove(name);ShowApps();},11));
-            Studio.Link(rows,"Choose apps…","\uE710",()=>{
+            Studio.Link(rows,"Browse for apps…","\uE710",()=>{
                 var dialog=new Microsoft.Win32.OpenFileDialog{Filter="Windows apps|*.exe",Multiselect=true};
                 if(dialog.ShowDialog(this)!=true)return;
-                foreach(var path in dialog.FileNames)
-                {
-                    string name=System.IO.Path.GetFileNameWithoutExtension(path);
-                    if(name!="" && !name.Contains(';') && !name.Equals(Brand.Name,StringComparison.OrdinalIgnoreCase) &&
-                        !names.Contains(name,StringComparer.OrdinalIgnoreCase))names.Add(name);
-                }
+                foreach(var path in dialog.FileNames)AddName(System.IO.Path.GetFileNameWithoutExtension(path));
                 ShowApps();
             });
         }
+        input.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter && input.Text.Trim()!=""){e.Handled=true;AddName(input.Text);input.Clear();ShowApps();}};
         ShowApps();
-        var apply=Button("Done",()=>DialogResult=true);apply.IsDefault=true;
+        var apply=Button("Done",()=>{if(input.Text.Trim()!=""){AddName(input.Text);input.Clear();}DialogResult=true;});apply.IsDefault=true;
         Bar(Button("Cancel",Close),apply);
+        Finish();
     }
 }

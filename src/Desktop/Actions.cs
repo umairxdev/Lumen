@@ -13,7 +13,8 @@ public partial class Palette
     async void ClickPrimary(object sender,MouseButtonEventArgs e)
     {
         e.Handled=true;
-        if(selected!=null && ready==generation)await Execute(selected);
+        try { if(selected!=null && ready==generation)await Execute(selected); }
+        catch(Exception ex) { app.Notify(ex.Message); }
     }
     void PickActions(object sender,MouseButtonEventArgs e)
     {
@@ -66,7 +67,8 @@ public partial class Palette
     {
         if (modal || app.Exiting) return;
         if (!IsVisible) previous = Native.GetForegroundWindow();
-        await Execute(new Row(new(entry,0,[]),false,Width));
+        try { await Execute(new Row(new(entry,0,[]),false,Width)); }
+        catch(Exception ex) { app.Notify(ex.Message); }
     }
     void RecordUse(Entry entry)
     {
@@ -111,7 +113,7 @@ public partial class Palette
             if (entry.Source.StartsWith("browser:"))
             {
                 if(!app.Config.Browser || app.Config.Offline && entry.Source!="browser:tab")
-                    throw new InvalidOperationException("Opening a browser link is disabled in strict offline mode.");
+                    throw new InvalidOperationException("Opening a browser link is disabled in strict offline mode. Disable in Settings → Privacy.");
                 await Companion.Query(entry.Source[8..],"",entry.Target,CancellationToken.None);
                 return;
             }
@@ -127,7 +129,7 @@ public partial class Palette
             }
             else if (entry.Type == Kind.Link && op == Operation.Open)
             {
-                if (entry.Source == "web" && app.Config.Offline) throw new IOException("Strict offline mode is on.");
+                if (entry.Source == "web" && app.Config.Offline) throw new IOException("Strict offline mode is on. Disable in Settings → Privacy.");
                 await actions.Run(() =>
                 {
                     if (entry.Source == "path" && (!Apps.Local(entry.Target) || !Path.Exists(entry.Target))) throw new IOException("Location unavailable.");

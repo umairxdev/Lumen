@@ -18,7 +18,7 @@ public sealed class FileService(string home) : IAsyncDisposable
     readonly CancellationTokenSource lifetime = new();
     CancellationTokenSource? session;
     Task worker = Task.CompletedTask;
-    Channel<string>? updates;
+    Channel<(string Path, bool Recursive)>? updates;
     const string Overflow = "";
     const FileAttributes Skip = FileAttributes.ReparsePoint | FileAttributes.Offline | FileAttributes.System |
         (FileAttributes)0x00400000 | (FileAttributes)0x00040000;
@@ -54,7 +54,7 @@ public sealed class FileService(string home) : IAsyncDisposable
         finally { gate.Release(); }
     }
 
-    public void Rescan() => updates?.Writer.TryWrite(Overflow);
+    public void Rescan() => updates?.Writer.TryWrite((Overflow, true));
     async Task Watch(Preferences config,CancellationToken token)
     {
         var index = Index!;
@@ -62,24 +62,26 @@ public sealed class FileService(string home) : IAsyncDisposable
             .Select(Path.GetFullPath).Select(Path.TrimEndingDirectorySeparator).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         var exclude = config.Exclude.Where(p => p.Length > 0).ToArray();
         List<FileSystemWatcher> watchers = [];
-        var channel = Channel.CreateBounded<string>(new BoundedChannelOptions(4096) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+        var channel = Channel.CreateBounded<(string Path, bool Recursive)>(new BoundedChannelOptions(4096) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
         updates = channel;
         int overflow = 0;
-        void Queue(string path)
+        void Queue(string path, bool recursive)
         {
-            if (!channel.Writer.TryWrite(path)) Interlocked.Exchange(ref overflow,1);
+            if (!channel.Writer.TryWrite((path, recursive))) Interlocked.Exchange(ref overflow,1);
         }
         void Update(object sender, FileSystemEventArgs e)
         {
-            if (e is RenamedEventArgs moved) Queue(moved.OldFullPath);
-            Queue(e.FullPath);
+            if (e is RenamedEventArgs moved) Queue(moved.OldFullPath, false);
+            bool recursive = e.ChangeType is WatcherChangeTypes.Created or WatcherChangeTypes.Renamed;
+            Queue(e.FullPath, recursive);
         }
         bool Excluded(string path)
         {
             if (path.Equals(home,StringComparison.OrdinalIgnoreCase) || path.StartsWith(home + "\\",StringComparison.OrdinalIgnoreCase)) return true;
+            var fileName = Path.GetFileName(path.AsSpan());
             foreach (string pattern in exclude)
             {
-                if (FileSystemName.MatchesSimpleExpression(pattern,Path.GetFileName(path),true) ||
+                if (FileSystemName.MatchesSimpleExpression(pattern,fileName,true) ||
                     FileSystemName.MatchesSimpleExpression(pattern,path,true)) return true;
             }
             return false;
@@ -102,7 +104,7 @@ public sealed class FileService(string home) : IAsyncDisposable
                     w.Deleted += Update;
                     w.Changed += Update;
                     w.Renamed += Update;
-                    w.Error += (_,_) => Queue(Overflow);
+                    w.Error += (_,_) => Queue(Overflow, true);
                     w.EnableRaisingEvents = true;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { unavailable++; }
@@ -110,7 +112,7 @@ public sealed class FileService(string home) : IAsyncDisposable
         }
         long stamp = 0;
         int total = 0;
-        var batch = new List<IndexedPath>(512);
+        var batch = new List<IndexedPath>(2048);
         Stopwatch feedback = Stopwatch.StartNew();
         void Flush()
         {
@@ -131,28 +133,34 @@ public sealed class FileService(string home) : IAsyncDisposable
         {
             var stack = new Stack<string>();
             stack.Push(path);
+            var enumOptions = new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Skip };
             while (stack.TryPop(out string? folder))
             {
                 token.ThrowIfCancellationRequested();
                 try
                 {
-                    var info = new DirectoryInfo(folder);
-                    if (!info.Exists || (info.Attributes & Skip) != 0 || Excluded(folder)) continue;
+                    if (!Directory.Exists(folder)) continue;
+                    var attrs = File.GetAttributes(folder);
+                    if ((attrs & Skip) != 0 || Excluded(folder)) continue;
                     if (recording != null)
                     {
                         var id = Journal.DirectoryId(folder);
                         if (id == 0 || recording.Directories.Count > 100000) completeMap = false;
                         else recording.Directories.Add(id);
                     }
-                    if (includeRoot && folder == path) batch.Add(new(folder,true,new DateTimeOffset(info.LastWriteTimeUtc).ToUnixTimeSeconds()));
-                    foreach (var item in info.EnumerateFileSystemInfos("*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Skip }))
+                    if (includeRoot && folder == path) batch.Add(new(folder,true,new DateTimeOffset(Directory.GetLastWriteTimeUtc(folder)).ToUnixTimeSeconds()));
+                    var entries = new FileSystemEnumerable<IndexedPath>(folder, (ref FileSystemEntry entry) =>
+                        new IndexedPath(entry.ToFullPath(), entry.IsDirectory, entry.LastWriteTimeUtc.ToUnixTimeSeconds()), enumOptions)
+                    {
+                        ShouldIncludePredicate = (ref FileSystemEntry entry) => (entry.Attributes & Skip) == 0
+                    };
+                    foreach (var item in entries)
                     {
                         token.ThrowIfCancellationRequested();
-                        if (Excluded(item.FullName) || (item.Attributes & Skip) != 0) continue;
-                        bool dir = item is DirectoryInfo;
-                        if (dir) stack.Push(item.FullName);
-                        batch.Add(new(item.FullName,dir,new DateTimeOffset(item.LastWriteTimeUtc).ToUnixTimeSeconds()));
-                        if (batch.Count >= 512) Flush();
+                        if (Excluded(item.Path)) continue;
+                        if (item.Folder) stack.Push(item.Path);
+                        batch.Add(item);
+                        if (batch.Count >= 2048) Flush();
                     }
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { unavailable++; }
@@ -200,14 +208,17 @@ public sealed class FileService(string home) : IAsyncDisposable
             while (await channel.Reader.WaitToReadAsync(token).ConfigureAwait(false))
             {
                 await Task.Delay(65,token).ConfigureAwait(false);
-                var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                while (paths.Count < 4096 && channel.Reader.TryRead(out var path)) paths.Add(path);
-                if (Interlocked.Exchange(ref overflow,0) != 0 || paths.Contains(Overflow))
+                var paths = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+                while (paths.Count < 4096 && channel.Reader.TryRead(out var ev))
+                {
+                    paths[ev.Path] = paths.TryGetValue(ev.Path, out bool prev) ? prev || ev.Recursive : ev.Recursive;
+                }
+                if (Interlocked.Exchange(ref overflow,0) != 0 || paths.ContainsKey(Overflow))
                 {
                     Full(true);
                     continue;
                 }
-                foreach (var path in paths)
+                foreach (var (path, recursive) in paths)
                 {
                     token.ThrowIfCancellationRequested();
                     try
@@ -218,7 +229,11 @@ public sealed class FileService(string home) : IAsyncDisposable
                             if (Excluded(p) || Directory.Exists(p) && (File.GetAttributes(p) & Skip) != 0) { skip = true; break; }
                         if (skip) continue;
                         if (!Path.Exists(path) || (File.GetAttributes(path) & Skip) != 0) index.Remove(path);
-                        else if (Directory.Exists(path)) Scan(path,true);
+                        else if (Directory.Exists(path))
+                        {
+                            if (recursive) Scan(path,true);
+                            else batch.Add(new(path,true,new DateTimeOffset(Directory.GetLastWriteTimeUtc(path)).ToUnixTimeSeconds()));
+                        }
                         else batch.Add(new(path,false,new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeSeconds()));
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException) { index.Remove(path); }

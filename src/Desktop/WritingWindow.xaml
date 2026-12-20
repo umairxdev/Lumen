@@ -55,7 +55,7 @@
      <Style TargetType="Border">
       <Setter Property="BorderBrush" Value="{DynamicResource GlassRule}"/>
       <Style.Triggers>
-       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource SelectionEdge}"/></Trigger>
+       <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
       </Style.Triggers>
      </Style>
     </Border.Style>
