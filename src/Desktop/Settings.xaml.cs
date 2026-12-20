@@ -212,7 +212,7 @@ public partial class Settings : Window
         Row(g,"Open "+Brand.Name,Small(app.Shortcut==""?"Set shortcut":FormatKeys(app.Shortcut),()=>Shortcut()),shortcutHint);
         Row(g,"Start in the tray at sign-in",Switch(app.Login,async on=>await Change(async ()=>{
             await Task.Run(()=>Apps.AtLogin(on));app.Login=on;
-        },false)));
+        },false)),"Launch Lumen in the background when you sign in to Windows.");
         Row(g,"Hyper modifier",Options(Hotkeys.HyperChoices,app.Config.Hyper,value=>ChangeShortcut(app.Config.Shortcut,value)),"Use a modifier combination for Hyper shortcuts.");
         var s=Group(Page,"Search");
         Row(s,"Learn from my activity",Switch(app.Config.Personalize,on=>Update(app.Config with{Personalize=on})),"Rank frequently used results higher on this PC.");

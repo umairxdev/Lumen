@@ -245,10 +245,12 @@ public sealed class Apps : IDisposable
         {
             if(!Path.IsPathFullyQualified(LoginLink))throw new IOException("The Windows Startup folder is unavailable.");
             if(File.Exists(LoginLink) && !AtLogin())throw new IOException("A different shortcut already uses this sign-in name.");
+            using var preferences = Registry.CurrentUser.CreateSubKey(@"Software\Lumen");
             if(enabled)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(LoginLink)!);
                 WriteLoginLink(LoginLink,Environment.ProcessPath!);
+                preferences.DeleteValue("StartupDisabled",false);
                 // Clean up stale portable Run entry so sign-in launches the installed edition.
                 try
                 {
@@ -258,7 +260,11 @@ public sealed class Apps : IDisposable
                 }
                 catch { }
             }
-            else File.Delete(LoginLink);
+            else
+            {
+                File.Delete(LoginLink);
+                preferences.SetValue("StartupDisabled",1,RegistryValueKind.DWord);
+            }
             return;
         }
         using var key=Registry.CurrentUser.CreateSubKey(Run);

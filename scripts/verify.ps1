@@ -39,7 +39,18 @@ function Test-LumenMsi {
     foreach($row in (Get-LumenMsiRows 'Directory')){$dirs[$row[0]]=$row[1]}
     if($dirs.INSTALLFOLDER -ne 'UserPrograms' -or $dirs.UserPrograms -ne 'LocalAppDataFolder'){throw 'Installer location mismatch.'}
     $shortcuts=@(Get-LumenMsiRows 'Shortcut')
-    if($shortcuts.Count -ne 1 -or $shortcuts[0][1] -ne 'ProgramMenuFolder' -or $shortcuts[0][4] -ne '[INSTALLFOLDER]Lumen.exe'){throw 'Start shortcut missing.'}
+    $menu=$shortcuts | Where-Object {$_[0] -eq 'LumenShortcut'}
+    $login=$shortcuts | Where-Object {$_[0] -eq 'LoginShortcut'}
+    if($shortcuts.Count -ne 2 -or $menu[1] -ne 'ProgramMenuFolder' -or $menu[4] -ne '[INSTALLFOLDER]Lumen.exe' -or $menu[5]){throw 'Start shortcut missing.'}
+    if($login[1] -ne 'StartupFolder' -or $login[2] -notmatch '(^|\|)Lumen sign-in$' -or $login[3] -ne 'LumenLogin' -or
+       $login[4] -ne '[INSTALLFOLDER]Lumen.exe' -or $login[5] -cne '--hidden'){throw 'Invalid tray startup shortcut.'}
+    $component=Get-LumenMsiRows 'Component' | Where-Object {$_[0] -eq 'LumenLogin'}
+    $search=Get-LumenMsiRows 'AppSearch' | Where-Object {$_[0] -eq 'LUMENSTARTUPOFF'}
+    $locator=Get-LumenMsiRows 'RegLocator' | Where-Object {$_[0] -eq 'StartupDisabled'}
+    if(([int]$component[3] -band 64) -eq 0 -or $component[4] -cne 'NOT LUMENSTARTUPOFF' -or $search[1] -ne 'StartupDisabled' -or
+       $locator[1] -ne '1' -or $locator[2] -ne 'Software\Lumen' -or $locator[3] -ne 'StartupDisabled'){
+        throw 'Missing per-user startup opt-out.'
+    }
     $sequence=@{}
     foreach($row in (Get-LumenMsiRows 'InstallExecuteSequence')){$sequence[$row[0]]=$row}
     $remove=[int]$sequence.RemoveExistingProducts[2]
@@ -54,7 +65,7 @@ function Test-LumenMsi {
     }
     $fileCount=@(Get-LumenMsiRows 'File').Count
     if($fileCount -ne @(Get-ChildItem -LiteralPath "$folder\app" -File -Force -Recurse).Count){throw 'MSI file count differs.'}
-    Write-Host "PASS per-user MSI, Start shortcut, upgrade and cleanup tables, $fileCount files"
+    Write-Host "PASS per-user MSI, Start and tray shortcuts, startup opt-out, upgrade and cleanup tables, $fileCount files"
 }
 Test-LumenMsi
 Add-Type -AssemblyName System.IO.Compression.FileSystem

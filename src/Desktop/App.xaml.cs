@@ -45,8 +45,11 @@ public partial class App : Application
             if (!first)
             {
                 int owner = map.ReadInt32(0);
-                if (owner > 0) Native.AllowSetForegroundWindow(owner);
-                activate.Set();
+                if (!e.Args.Contains("--hidden"))
+                {
+                    if (owner > 0) Native.AllowSetForegroundWindow(owner);
+                    activate.Set();
+                }
                 Shutdown();
                 return;
             }

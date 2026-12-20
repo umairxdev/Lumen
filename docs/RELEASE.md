@@ -1,6 +1,12 @@
 # Windows preview 0.1.0
 
-**Unsigned Windows x64 development preview.** [Download Beta 05](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.5) or [browse the release archive](https://github.com/umairxdev/Lumen/releases). Betas 01?04 preserve the original binaries. Their tags contain archival metadata only. No signing certificate or update service is configured. Windows may display an unknown-publisher warning. Keep Windows protections enabled and use a build whose origin you can verify.
+**Unsigned Windows x64 development preview.** [Download Beta 06](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) or [browse the release archive](https://github.com/umairxdev/Lumen/releases). Betas 01–04 preserve the original binaries. Their tags contain archival metadata only. No signing certificate or update service is configured. Windows may display an unknown-publisher warning. Keep Windows protections enabled and use a build whose origin you can verify.
+
+## Starting Lumen with Windows
+
+The Beta 06 MSI installs a per-user **Lumen sign-in** shortcut. Lumen starts in the tray after you sign in. Press **Alt + Space** to open the launcher. Opening Lumen from the Start menu still shows the launcher immediately.
+
+To disable automatic startup, turn off **Settings → General → Start in the tray at sign-in**. The installed edition remembers this choice across upgrades. Portable builds leave startup off unless you enable it. Earlier MSI releases may require you to turn it on manually.
 
 ## Included
 

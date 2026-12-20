@@ -6,10 +6,10 @@
 
 Open an app, find a file, recover a copied link or jot down a thought. All from one shortcut.
 
-[![Download the Windows x64 installer](https://img.shields.io/badge/Windows_x64-Download_MSI-285ABA?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.5/Lumen-0.1.0-win-x64.msi)
-[![Download the portable ZIP](https://img.shields.io/badge/Beta_05-Portable_ZIP-344155?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.5/Lumen-0.1.0-win-x64.zip)
+[![Download the Windows x64 installer](https://img.shields.io/badge/Windows_x64-Download_MSI-285ABA?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi)
+[![Download the portable ZIP](https://img.shields.io/badge/Beta_06-Portable_ZIP-344155?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip)
 
-[Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.5) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
+[Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/screenshots/Widgets.png" alt="Lumen launcher showing the clock, upcoming meeting and keyboard shortcuts" width="740">
 
@@ -19,11 +19,11 @@ Free and open source · MIT license · Offline by default · No account or telem
 
 ## Quick start
 
-1. [Install the MSI](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.5/Lumen-0.1.0-win-x64.msi) or [extract the portable ZIP](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.5/Lumen-0.1.0-win-x64.zip) and open **Lumen.exe**. Both include .NET. These unsigned previews were tested on Windows 11 x64. [Verify your download](docs/RELEASE.md).
+1. [Install the MSI](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi) or [extract the portable ZIP](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip) and open **Lumen.exe**. Both include .NET. These unsigned previews were tested on Windows 11 x64. [Verify your download](docs/RELEASE.md).
 2. Press <kbd>Alt</kbd> + <kbd>Space</kbd>. If another app owns that shortcut, check the tray for <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>.
 3. Type `250 * 18%`. Press <kbd>Enter</kbd> to copy **45**. Search for **Calculator History** to edit the expression and use it again.
 
-> **Upgrading from another beta?** Back up your data and quit Lumen from the tray first. All five previews share internal version 0.1.0. Keep portable builds in separate folders. They share a Windows profile. [Upgrade and recovery guide](docs/RELEASE.md)
+> **Upgrading from another beta?** Back up your data and quit Lumen from the tray first. Betas 01–06 share internal version 0.1.0. Keep portable builds in separate folders. They share a Windows profile. [Upgrade and recovery guide](docs/RELEASE.md)
 
 ## Feature tour
 

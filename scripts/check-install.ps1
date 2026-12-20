@@ -8,8 +8,9 @@ $env:LIB=''
 $profilePath=Join-Path $env:LOCALAPPDATA 'Lumen'
 $app=Join-Path $env:LOCALAPPDATA 'Programs\Lumen'
 $start=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)) 'Lumen.lnk'
+$login=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Startup)) 'Lumen sign-in.lnk'
 $key='HKCU:\Software\Lumen\Installer'
-foreach($path in $app,$start,$profilePath,$key){
+foreach($path in $app,$start,$login,$profilePath,$key){
     if(Test-Path -LiteralPath $path){throw "This test requires a fresh user. $path already exists."}
 }
 $release=(Resolve-Path -LiteralPath artifacts/release).Path
@@ -38,12 +39,20 @@ try {
     Invoke-LumenInstaller $prior 'install'
     $installed=$prior
     Test-LumenRegistration '0.0.1'
+    $shortcut=(New-Object -ComObject WScript.Shell).CreateShortcut($login)
+    if($shortcut.TargetPath -ne "$app\Lumen.exe" -or $shortcut.Arguments -cne '--hidden'){throw 'Missing or incorrect tray startup shortcut.'}
+    # Simulate switching off automatic startup before the upgrade.
+    Remove-Item -LiteralPath $login
+    New-ItemProperty -LiteralPath 'HKCU:\Software\Lumen' -Name StartupDisabled -PropertyType DWord -Value 1 | Out-Null
     [void][IO.Directory]::CreateDirectory($profilePath)
     $marker=[Guid]::NewGuid().ToString('N')
     [IO.File]::WriteAllText("$profilePath\fixture.txt",$marker)
     Invoke-LumenInstaller $current 'upgrade'
     $installed=$current
     Test-LumenRegistration $manifest.version
+    if(Test-Path -LiteralPath $login){throw 'Upgrade reset the startup preference.'}
+    Remove-ItemProperty -LiteralPath 'HKCU:\Software\Lumen' -Name StartupDisabled
+    $shortcut.Save()
     if([IO.File]::ReadAllText("$profilePath\fixture.txt") -cne $marker){throw 'The upgrade changed user data.'}
     $env:LUMEN_TEST_HOME=(New-Item -ItemType Directory "$release\installed-profile").FullName
     & ./scripts/isolated.ps1 "$app\Lumen.exe" '--smoke'
@@ -51,7 +60,7 @@ try {
 } finally {
     if($installed){Invoke-LumenInstaller $installed 'remove' '/x'}
 }
-foreach($path in $app,$start,$key){
+foreach($path in $app,$start,$login,$key){
     if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
 }
 if([IO.File]::ReadAllText("$profilePath\fixture.txt") -cne $marker){throw 'Uninstall changed user data.'}

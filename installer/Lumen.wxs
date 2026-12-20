@@ -18,8 +18,18 @@
         <Directory Id="INSTALLFOLDER" Name="Lumen" />
       </Directory>
     </StandardDirectory>
-    <StandardDirectory Id="StartupFolder" />
-    <!-- Only remove the installed edition's optional link on a full uninstall. -->
+    <!-- Keep the user's opt-out across MSI repairs and upgrades. -->
+    <Property Id="LUMENSTARTUPOFF" Secure="yes">
+      <RegistrySearch Id="StartupDisabled" Root="HKCU" Key="Software\Lumen" Name="StartupDisabled" Type="raw" Bitness="always64" />
+    </Property>
+    <StandardDirectory Id="StartupFolder">
+      <Component Id="LumenLogin" Guid="F7AF797B-4BF6-4303-9B2B-14E496DD6D9B" Transitive="yes" Condition="NOT LUMENSTARTUPOFF">
+        <Shortcut Id="LoginShortcut" Name="Lumen sign-in" Target="[INSTALLFOLDER]Lumen.exe" Arguments="--hidden"
+                  WorkingDirectory="INSTALLFOLDER" Description="Start Lumen in the tray at sign-in" Icon="Lumen.ico" />
+        <RegistryValue Root="HKCU" Key="Software\Lumen\Installer" Name="Login" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </StandardDirectory>
+    <!-- Also clean up a link created manually through Settings. -->
     <SetProperty Id="CleanupLogin" Value="[StartupFolder]" Before="RemoveFiles" Sequence="execute"
                  Condition="REMOVE~=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
     <StandardDirectory Id="ProgramMenuFolder">
@@ -32,6 +42,7 @@
     </StandardDirectory>
     <Feature Id="Lumen" Title="Lumen" Level="1">
       <ComponentRef Id="LumenStart" />
+      <ComponentRef Id="LumenLogin" />
       <ComponentGroupRef Id="Payload" />
     </Feature>
   </Package>
