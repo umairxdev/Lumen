@@ -1,0 +1,25 @@
+# Lumen for Windows
+
+> Lumen by umairxdev is a free, MIT-licensed, open-source keyboard launcher for Windows 11 x64. It runs offline by default and has no account requirement or telemetry.
+
+Press Alt + Space to open Lumen. It launches apps, searches user-selected folders, arranges windows, calculates expressions and manages Markdown notes, snippets, timers and optional clipboard history.
+
+Lumen is an independent Windows alternative for users who want Raycast-style keyboard workflows. It has its own extension format. Beta 06 is an unsigned preview. The MSI starts in the tray at sign-in by default. The portable ZIP leaves startup off. Local AI, dictation and translation require separate models and runtimes. Optional hosted providers may charge.
+
+## Product and downloads
+
+- [Lumen homepage](https://umairxdev.github.io/Lumen/): Features, system requirements, pricing and downloads.
+- [Quick start](https://umairxdev.github.io/Lumen/guide/): Setup, shortcut conflicts and working examples.
+- [GitHub repository](https://github.com/umairxdev/Lumen): Source, license and screenshots.
+- [Release history](https://github.com/umairxdev/Lumen/releases): Verify the newest version and checksums here.
+- [Beta 06](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6): MSI, ZIP, checksums and release notes.
+
+## Documentation
+
+- [Privacy](https://github.com/umairxdev/Lumen/blob/main/docs/PRIVACY.md): Local storage and network behavior.
+- [Clipboard history](https://github.com/umairxdev/Lumen/blob/main/docs/CLIPBOARD.md): Opt-in capture, exclusions and transformations.
+- [Notes](https://github.com/umairxdev/Lumen/blob/main/docs/NOTES.md): Markdown, checklists and search.
+- [Language tools](https://github.com/umairxdev/Lumen/blob/main/docs/LANGUAGE.md): Local models and runtimes.
+- [AI permissions](https://github.com/umairxdev/Lumen/blob/main/docs/AI-TOOLS.md): Tools and review.
+- [Extensions](https://github.com/umairxdev/Lumen/blob/main/docs/EXTENSIONS.md): Scripts, workflows and permissions.
+- [Backups and sync](https://github.com/umairxdev/Lumen/blob/main/docs/TRANSFER.md): What moves between computers.

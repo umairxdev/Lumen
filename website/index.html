@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lumen — Free, Open-Source Windows Launcher</title>
+    <meta name="description" content="Press Alt + Space to launch apps, find files, recover clipboard items and take notes on Windows 11. Lumen works offline by default, with no account or telemetry." />
+    <link rel="canonical" href="https://umairxdev.github.io/Lumen/" />
+    <link rel="alternate" type="text/plain" title="Lumen project guide for AI assistants" href="https://umairxdev.github.io/Lumen/llms.txt" />
+    <link rel="sitemap" type="application/xml" href="https://umairxdev.github.io/Lumen/sitemap.xml" />
+    <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
+    <meta property="og:site_name" content="Lumen" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://umairxdev.github.io/Lumen/" />
+    <meta property="og:title" content="Lumen — Free, Open-Source Windows Launcher" />
+    <meta property="og:description" content="Press Alt + Space to launch apps, find files, recover clipboard items and take notes on Windows 11. Lumen works offline by default, with no account or telemetry." />
+    <meta property="og:image" content="https://umairxdev.github.io/Lumen/assets/lumen-windows.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Lumen, a free open-source Windows launcher. Press Alt + Space." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Lumen — Free, Open-Source Windows Launcher" />
+    <meta name="twitter:description" content="Press Alt + Space to launch apps, find files, recover clipboard items and take notes on Windows 11. Lumen works offline by default, with no account or telemetry." />
+    <meta name="twitter:image" content="https://umairxdev.github.io/Lumen/assets/lumen-windows.png" />
+    <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://umairxdev.github.io/Lumen/#app",
+      "name": "Lumen",
+      "description": "Press Alt + Space to launch apps, find files, recover clipboard items and take notes on Windows 11. Lumen works offline by default, with no account or telemetry.",
+      "url": "https://umairxdev.github.io/Lumen/",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 11 x64",
+      "softwareVersion": "0.1.0-beta.6",
+      "downloadUrl": "https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi",
+      "releaseNotes": "https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6",
+      "license": "https://github.com/umairxdev/Lumen/blob/main/LICENSE",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD",
+        "url": "https://umairxdev.github.io/Lumen/#download"
+      },
+      "sameAs": [
+        "https://github.com/umairxdev/Lumen"
+      ],
+      "image": "https://umairxdev.github.io/Lumen/assets/lumen-windows.png",
+      "screenshot": "https://umairxdev.github.io/Lumen/assets/launcher.png",
+      "featureList": [
+        "Keyboard launcher",
+        "File search",
+        "Clipboard history",
+        "Markdown notes",
+        "Window layouts",
+        "Snippets",
+        "Local AI with optional models",
+        "Scripts and extensions"
+      ]
+    },
+    {
+      "@type": "WebSite",
+      "@id": "https://umairxdev.github.io/Lumen/#site",
+      "name": "Lumen",
+      "url": "https://umairxdev.github.io/Lumen/",
+      "inLanguage": "en"
+    },
+    {
+      "@type": "WebPage",
+      "name": "Lumen — Free, Open-Source Windows Launcher",
+      "url": "https://umairxdev.github.io/Lumen/",
+      "isPartOf": {
+        "@id": "https://umairxdev.github.io/Lumen/#site"
+      },
+      "mainEntity": {
+        "@id": "https://umairxdev.github.io/Lumen/#app"
+      }
+    }
+  ]
+}
+    </script>
+    <meta name="theme-color" content="#f9f8f4" />
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+    <link rel="preload" as="font" href="assets/dm-sans.woff2" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+
+    <script>
+      if (
+        !location.hash &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+        Element.prototype.animate &&
+        performance.getEntriesByType("navigation")[0]?.type !== "back_forward"
+      ) {
+        document.documentElement.classList.add("intro-on");
+        setTimeout(() => {
+          const root = document.documentElement;
+          if (!root.classList.contains("in-flight")) root.classList.remove("intro-on");
+        }, 1700);
+      }
+    </script>
+    <script defer src="site.js"></script>
+    <noscript>
+      <style>
+        #toggle-nav {
+          display: none;
+        }
+        @media (max-width: 680px) {
+          .mast {
+            position: relative;
+            height: auto;
+            padding-top: 14px;
+          }
+          .navigation {
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+          .navigation nav {
+            position: static;
+            display: flex;
+            flex-direction: row;
+            justify-content: space-between;
+            order: 3;
+            width: 100%;
+            padding: 0;
+            background: none;
+            box-shadow: none;
+            font-size: 13px;
+          }
+          .navigation nav a,
+          .navigation nav a + a {
+            border: none;
+            min-height: 44px;
+          }
+        }
+      </style>
+    </noscript>
+  </head>
+  <body id="home">
+    <a class="skip" href="#features">Skip to features</a>
+    <div class="opening" aria-hidden="true" hidden>
+      <svg viewBox="35 60 190 132" fill="currentColor">
+        <path d="M38 187 117 65H161L82 187Z" />
+        <path d="M101 187 161 94 183 128 145 187Z" />
+        <path d="M164 187 193 143 222 187Z" />
+      </svg>
+    </div>
+    <header class="mast">
+      <div class="shell navigation">
+        <a class="brand" href="#home" aria-label="Lumen home">
+          <img src="assets/mark.svg" class="mark" width="26" height="18" alt="" />
+          Lumen
+        </a>
+        <nav id="nav" aria-label="Main">
+          <a href="#features">Features</a>
+          <a href="#extensions">Extensions</a>
+          <a href="#ai">Local AI</a>
+          <a href="https://github.com/umairxdev/Lumen/blob/main/docs/README.md">
+            Docs
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
+          </a>
+        </nav>
+        <div class="utilities">
+          <a class="github" href="https://github.com/umairxdev/Lumen" aria-label="Lumen on GitHub">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github"></use></svg>
+            <span>GitHub</span>
+          </a>
+          <a class="mini-download" href="#download">Download</a>
+          <button
+            type="button"
+            id="toggle-nav"
+            aria-expanded="false"
+            aria-controls="nav"
+            aria-label="Toggle navigation"
+          >
+            <span></span>
+            <span></span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="hero" aria-labelledby="headline">
+        <div class="hero-copy">
+          <h1 id="headline">Windows at your command.</h1>
+          <p>
+            Lumen is a free, open-source Windows launcher. Press
+            <strong>Alt + Space</strong>
+            <br />
+            to find a file, open an app, or paste yesterday’s link.
+          </p>
+          <a
+            class="download"
+            href="https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi"
+          >
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#windows"></use></svg>
+            Download for Windows
+          </a>
+          <div class="release">
+            <a
+              href="https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6"
+              aria-label="Beta 06 release notes"
+            >
+              Beta 06
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
+            </a>
+            <span>Windows 11 x64</span>
+          </div>
+        </div>
+        <figure class="workbench" aria-hidden="true">
+          <div class="prop prop-lens">
+            <div class="response">
+              <img src="assets/form-lens.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+          <div class="prop prop-directory">
+            <div class="response">
+              <img src="assets/form-directory.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+          <div class="prop prop-jot">
+            <div class="response">
+              <img src="assets/form-jot.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+          <div class="prop prop-core">
+            <div class="response">
+              <img src="assets/core.webp" width="904" height="864" alt="" fetchpriority="high" />
+            </div>
+          </div>
+          <div class="prop prop-date">
+            <div class="response">
+              <img src="assets/form-date.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+          <div class="prop prop-voice">
+            <div class="response">
+              <img src="assets/form-voice.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+          <div class="prop prop-colors">
+            <div class="response">
+              <img src="assets/form-colors.webp" width="665" height="665" decoding="async" alt="" />
+            </div>
+          </div>
+        </figure>
+      </section>
+      <section id="features" class="chapter find">
+        <div class="shell pair">
+          <div class="story">
+            <h2>
+              A few letters
+              <br />
+              are enough.
+            </h2>
+            <p>
+              Type part of an app’s name to launch it. Search the folders you choose, filter by date or file
+              type, and preview a photo or PDF before opening it.
+            </p>
+            <p>Pin favorites, give commands short aliases, or open a website with a quicklink.</p>
+          </div>
+          <figure class="portfolio" aria-hidden="true" data-reveal>
+            <div class="cover cover-back"></div>
+            <div class="report">
+              <span><img src="assets/mark.svg" class="mark" width="26" height="18" alt="" /></span>
+              <b>Field guide</b>
+              <i></i>
+              <i></i>
+              <i></i>
+              <i></i>
+            </div>
+            <div class="print snow" data-lift="34">
+              <img src="assets/blue-crisp.webp" loading="lazy" width="840" height="560" alt="" />
+            </div>
+            <div class="print water" data-lift="46">
+              <img src="assets/mist-cloud.webp" loading="lazy" width="1140" height="760" alt="" />
+            </div>
+            <div class="cover cover-front">
+              <span>Alps</span>
+              <img src="assets/mark.svg" class="mark" width="26" height="18" alt="" />
+            </div>
+            <div class="glass">
+              <i></i>
+              <img src="assets/mark.svg" class="mark" width="26" height="18" alt="" />
+              <span></span>
+            </div>
+          </figure>
+        </div>
+      </section>
+      <section id="clipboard" class="chapter memory">
+        <div class="shell">
+          <div class="centered">
+            <h2>
+              That link you copied
+              <br />
+              three copies ago.
+            </h2>
+            <p>
+              Find text, links, images, files, and colors in Clipboard History. Filter by app or date, pin a
+              favorite, combine text, or remove tracking from a link before you paste.
+            </p>
+          </div>
+          <figure class="collage" aria-hidden="true" data-reveal>
+            <div class="ticket">
+              <div>
+                <span>
+                  <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#link"></use></svg>
+                  Saved link
+                </span>
+                <b>Alpine archive</b>
+                <small>journal.example/alps</small>
+              </div>
+              <i>
+                <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#link-2"></use></svg>
+              </i>
+            </div>
+            <svg class="paperclip" viewBox="0 0 45 102" fill="none" stroke-width="4.2" stroke-linecap="round">
+              <defs>
+                <linearGradient id="steel" x1="0" y1="0" x2="1" y2=".25">
+                  <stop stop-color="#999996" />
+                  <stop offset=".28" stop-color="#e8e7e5" />
+                  <stop offset=".52" stop-color="#b5b7b9" />
+                  <stop offset=".76" stop-color="#d4d5d8" />
+                  <stop offset="1" stop-color="#8a8d91" />
+                </linearGradient>
+              </defs>
+              <path
+                d="M5 44V20a17.5 17.5 0 0 1 35 0v61a13.5 13.5 0 0 1-27 0V28a9 9 0 0 1 18 0v12"
+                stroke="#6a6c70"
+                stroke-width="5"
+              />
+              <path
+                d="M5 44V20a17.5 17.5 0 0 1 35 0v61a13.5 13.5 0 0 1-27 0V28a9 9 0 0 1 18 0v12"
+                stroke="url(#steel)"
+              />
+            </svg>
+            <div class="poster" data-lift="20">
+              <img src="assets/gold-paper.webp" loading="lazy" width="840" height="560" alt="" />
+              <span>
+                <strong>Afterlight</strong>
+                <small>The Alpine Series</small>
+              </span>
+            </div>
+            <div class="swatches" data-lift="20">
+              <div class="strip green-strip"></div>
+              <div class="strip blue-strip"></div>
+              <div class="strip red-strip"><span>#ED7837</span></div>
+              <i></i>
+            </div>
+            <div class="memo" data-lift="12">
+              <b>Cover options</b>
+              <span>
+                Early light
+                <br />
+                Glacier blue
+                <br />
+                The valley
+              </span>
+            </div>
+            <div class="tape" data-lift="12"></div>
+          </figure>
+          <p class="fineprint">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#lock-keyhole"></use></svg>
+            History is off by default. You can pause it or exclude specific apps.
+          </p>
+        </div>
+      </section>
+      <section id="notes" class="chapter writing">
+        <div class="shell journal">
+          <div class="story">
+            <h2>
+              Catch the thought.
+              <br />
+              Keep your place.
+            </h2>
+            <p>
+              Jot down an idea from the launcher. Turn it into a Markdown checklist, float it beside your
+              work, or find it again with a few words.
+            </p>
+            <p>
+              Write a reply once. Insert it from
+              <strong>Snippets</strong>
+              with the right name, today’s date, or text from your clipboard.
+            </p>
+          </div>
+          <figure class="desk" data-reveal aria-hidden="true">
+            <div class="book">
+              <div class="rings">
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+                <i></i>
+              </div>
+              <div class="leaves">
+                <div class="folio">
+                  <span>Field notes</span>
+                  <span>Friday, 12 June</span>
+                </div>
+                <div class="scribble">
+                  <strong>Alpine shoot</strong>
+                  <ul>
+                    <li class="finished">
+                      <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>
+                      Test the new lens
+                    </li>
+                    <li class="finished">
+                      <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#check"></use></svg>
+                      Check the weather
+                    </li>
+                    <li>Pack spare batteries</li>
+                    <li>Meet at the trailhead</li>
+                  </ul>
+                </div>
+                <div class="drawing">
+                  <svg
+                    width="320"
+                    height="90"
+                    viewBox="0 0 320 90"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <g stroke-width="1.8">
+                      <path
+                        d="M3 75c15-1 24-10 34-17l12-9 6 3 16-13 10-4 9-9 9-8 5-7 8 13 12 11 12 13m-40 31 16-20 11-4 12-9 9-7 6-2 19-19 9-6 5-8 7 10 13 11 3 7 14 14 6-4 11 11 17 7 8 10 7 1 14 8 27 2"
+                      />
+                      <path
+                        d="m89 26-4 13 12-5 6 6 7-9 12 5m36-8-6 11 16-7 6 5 8-14 10 16 6-3 8 7-2-10 11 10M8 78l41-2m-12 5 31-3m94 3 55-1m3-6 21 1m-71 11 31-2"
+                      />
+                      <path
+                        d="m77 50-10 9 7-3 9-8m-22 17 10-2m10-3 13-5-10 9m45-1 23-12m-16 14 9-1 17-14-8 12 20-15m-9 14 10-8-6 11m32-18 14 12m-15-5 14 13m-19-12 11 11m-13-6 6 6m45-3 7 5"
+                      />
+                      <circle cx="262" cy="24" r="13" stroke="#cb7a1f" stroke-width="2.3" />
+                    </g>
+                    <g stroke-width="1.5" stroke="#cb7a1f">
+                      <path
+                        d="m264 2 0 4m13 5 6-4m-2 18 7 1m-13 13 4 6m-20-4-2 5m-13-13-7 2m6-14-6-2m13-11-3-4"
+                      />
+                    </g>
+                  </svg>
+                </div>
+                <div class="paper-base">
+                  <span>2 of 4 done</span>
+                  <i></i>
+                </div>
+              </div>
+            </div>
+            <div class="pencil"></div>
+          </figure>
+        </div>
+      </section>
+      <section id="windows" class="chapter room">
+        <div class="shell">
+          <div class="centered">
+            <h2>A place for every window.</h2>
+            <p>
+              Arrange windows in 12 positions with the arrow keys. Move one to another display, switch by
+              title, or save your layout for tomorrow.
+            </p>
+          </div>
+          <figure class="monitor" data-reveal aria-hidden="true">
+            <div class="studio-foot"></div>
+            <div class="bezel">
+              <div class="screen">
+                <div class="studio-art">
+                  <img src="assets/mist-cloud.webp" width="1140" height="760" alt="" loading="lazy" />
+                  <span>
+                    Alpine
+                    <br />
+                    Journal
+                  </span>
+                  <small>Field notes from the lakes</small>
+                </div>
+                <div class="studio-day">
+                  <div class="date-block">
+                    <small>Friday</small>
+                    <strong>12</strong>
+                    <span>June</span>
+                  </div>
+                  <div class="agenda">
+                    <span>
+                      <small>10:00</small>
+                      Choose cover art
+                    </span>
+                    <span>
+                      <small>14:30</small>
+                      Meet the editor
+                    </span>
+                    <span>
+                      <small>18:00</small>
+                      Gallery opening
+                    </span>
+                  </div>
+                </div>
+                <div class="studio-focus">
+                  <div class="ring"><span>25:00</span></div>
+                  <div>
+                    <strong>Focus</strong>
+                    <small>Final edits</small>
+                  </div>
+                </div>
+              </div>
+              <div class="chin"><img src="assets/mark.svg" class="mark" width="26" height="18" alt="" /></div>
+            </div>
+          </figure>
+          <div class="captions">
+            <p>
+              <strong>See what’s next.</strong>
+              Import events from an ICS file, set reminders, and see your next meeting in the calendar widget.
+            </p>
+            <p>
+              <strong>Set aside 25 minutes.</strong>
+              Start a Pomodoro, check a timer at a glance, or get a nudge when you switch to a distracting
+              app.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section id="tools" class="chapter tools">
+        <div class="shell pair">
+          <div class="story">
+            <h2>
+              One fewer tab
+              <br />
+              to open.
+            </h2>
+            <p>
+              Calculate a discount, convert kilometers to miles, or check the time in another city. Pick a
+              color from your screen or lift text from a screenshot.
+            </p>
+            <p>
+              <strong>20 developer tools</strong>
+              handle tasks like formatting JSON, converting CSV, and reading timestamps locally.
+            </p>
+          </div>
+          <figure class="instruments" aria-hidden="true" data-reveal>
+            <div class="ruler">
+              <span>
+                <i>0</i>
+                <i>1</i>
+                <i>2</i>
+                <i>3</i>
+                <i>4</i>
+                <i>5</i>
+                <i>6</i>
+                <i>7</i>
+                <i>8</i>
+                <i>9</i>
+                <i>10</i>
+                <i>11</i>
+              </span>
+            </div>
+            <div class="receipt">
+              <div class="tally">
+                <div>
+                  <img src="assets/mark.svg" class="mark" width="26" height="18" alt="" />
+                  Calculations
+                </div>
+                <p>250 × 18%</p>
+                <strong>45</strong>
+                <p>10 kilometers</p>
+                <strong>6.21 miles</strong>
+                <p>10:00 UTC</p>
+                <strong>15:00 Karachi</strong>
+              </div>
+            </div>
+            <img
+              class="braces"
+              src="assets/code.webp"
+              width="410"
+              height="379"
+              loading="lazy"
+              alt=""
+              data-lift="16"
+            />
+          </figure>
+        </div>
+      </section>
+      <section id="extensions" class="chapter build">
+        <div class="shell pair">
+          <div class="story">
+            <h2>Turn a routine into a command.</h2>
+            <p>
+              The Link Kit extension removes tracking from a URL and turns it into a Markdown link in one
+              step.
+            </p>
+            <p>
+              Write commands in PowerShell, CMD, or Python. Connect them in a workflow and preview the steps
+              before they run.
+            </p>
+            <a class="text-link" href="https://github.com/umairxdev/Lumen/blob/main/docs/EXTENSIONS.md">
+              Explore extensions
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
+            </a>
+          </div>
+          <figure class="puzzle" aria-hidden="true" data-reveal>
+            <img class="plug" loading="lazy" src="assets/connector.webp" width="1680" height="1238" alt="" />
+            <img class="socket" loading="lazy" src="assets/module.webp" width="1680" height="1238" alt="" />
+          </figure>
+        </div>
+      </section>
+      <section id="ai" class="chapter language">
+        <div class="shell">
+          <div class="centered">
+            <h2>AI that can stay on your PC.</h2>
+            <p>
+              Dictate a paragraph, translate it, or ask Quick AI for a shorter draft. With local models, all
+              three can work offline.
+            </p>
+          </div>
+          <figure class="resonance" aria-hidden="true">
+            <img src="assets/wave.webp" loading="lazy" width="2040" height="690" alt="" />
+            <canvas width="1360" height="460"></canvas>
+          </figure>
+          <div class="model-note">
+            <p>
+              Install local models and runtimes separately.
+              <br />
+              Optional hosted providers may charge for usage.
+            </p>
+            <a href="https://github.com/umairxdev/Lumen/blob/main/docs/LANGUAGE.md" class="text-link">
+              Local AI guide
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+      <section class="small-things" aria-label="More ways to use Lumen">
+        <div class="shell">
+          <div>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#palette"></use></svg>
+            <h3>Make it feel familiar.</h3>
+            <p>
+              Pick a theme, customize the colors, and adjust text size and spacing. Assign your own keyboard
+              shortcuts.
+            </p>
+          </div>
+          <div>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#app-window"></use></svg>
+            <h3>Work across apps.</h3>
+            <p>
+              Control Spotify or find a public GitHub issue. Add the browser companion to search tabs and
+              bookmarks.
+            </p>
+          </div>
+          <div>
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#archive"></use></svg>
+            <h3>Take your setup with you.</h3>
+            <p>
+              Move notes, snippets, and layouts to a new PC with an encrypted backup. Review changes before
+              you merge them.
+            </p>
+          </div>
+        </div>
+      </section>
+      <section class="answers shell" id="faq" aria-labelledby="questions">
+        <div>
+          <h2 id="questions">Before you install</h2>
+          <a href="guide/">Read the Windows quick start &rarr;</a>
+        </div>
+        <div>
+          <details>
+            <summary>What is Lumen for Windows?</summary>
+            <p>Lumen is a free, open-source keyboard launcher for Windows 11 x64. Press Alt + Space and type part of an app’s name, a calculation, or a command like Arrange Window. Press Ctrl + K for more actions on a result.</p>
+          </details>
+          <details>
+            <summary>Is Lumen a free alternative to Raycast?</summary>
+            <p>Yes, if you want a Windows launcher with file search, clipboard history, snippets and window layouts. Lumen is an independent MIT-licensed project in beta. It has its own <a href="https://github.com/umairxdev/Lumen/blob/main/docs/EXTENSIONS.md">extension format</a>. Check your must-have workflows before switching.</p>
+          </details>
+          <details>
+            <summary>Can I use Lumen offline?</summary>
+            <p>Yes. Launch apps, search folders you choose, take notes and run calculations offline. No account is required. Local AI needs a compatible model and runtime installed separately. Optional hosted AI services may charge for usage.</p>
+          </details>
+          <details>
+            <summary>Does Lumen save everything I copy?</summary>
+            <p>Clipboard History is off by default. If you enable it, you can pause capture or exclude apps. Read the <a href="https://github.com/umairxdev/Lumen/blob/main/docs/CLIPBOARD.md">clipboard privacy guide</a> before copying sensitive material.</p>
+          </details>
+          <details>
+            <summary>Should I choose the installer or the portable ZIP?</summary>
+            <p>The Beta 06 installer starts Lumen in the tray when you sign in. The portable ZIP leaves automatic startup off. Both are unsigned previews tested on Windows 11 x64. Both use the same local profile. <a href="guide/#install">Check the installation steps</a>.</p>
+          </details>
+        </div>
+      </section>
+
+      <section id="download" class="chapter get">
+        <div class="shell centered">
+          <figure class="single-key" aria-hidden="true" data-reveal>
+            <img src="assets/key.webp" width="365" height="314" alt="" loading="lazy" />
+          </figure>
+          <h2>Lumen is yours to keep.</h2>
+          <p>
+            Free and open source. Offline by default.
+            <br />
+            No account, ads, or telemetry.
+          </p>
+          <a
+            href="https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi"
+            class="download"
+          >
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#windows"></use></svg>
+            Download for Windows
+          </a>
+          <p class="footnote">Unsigned Beta 06 for Windows 11 x64</p>
+          <div class="downloads">
+            <a
+              href="https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip"
+            >
+              Portable ZIP
+            </a>
+            <a href="https://github.com/umairxdev/Lumen/blob/main/docs/RELEASE.md">
+              Installation guide
+              <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#arrow-up-right"></use></svg>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="shell foot">
+        <a href="#home" class="brand" aria-label="Lumen home">
+          <img src="assets/mark.svg" class="mark" width="26" height="18" alt="" />
+          Lumen
+        </a>
+        <nav aria-label="Project">
+          <a href="guide/">Quick start</a>
+          <a href="#faq">FAQ</a>
+          <a href="https://github.com/umairxdev/Lumen#feature-tour">Screenshots</a>
+          <a href="https://github.com/umairxdev/Lumen/releases">Releases</a>
+          <a href="https://github.com/umairxdev/Lumen/blob/main/docs/PRIVACY.md">Privacy</a>
+          <a href="https://github.com/umairxdev/Lumen/blob/main/LICENSE">MIT License</a>
+          <a href="https://github.com/umairxdev/Lumen">
+            <svg class="icon" aria-hidden="true"><use href="assets/icons.svg#github"></use></svg>
+            GitHub
+          </a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

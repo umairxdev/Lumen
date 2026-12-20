@@ -9,7 +9,7 @@ Open an app, find a file, recover a copied link or jot down a thought. All from 
 [![Download the Windows x64 installer](https://img.shields.io/badge/Windows_x64-Download_MSI-285ABA?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi)
 [![Download the portable ZIP](https://img.shields.io/badge/Beta_06-Portable_ZIP-344155?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip)
 
-[Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
+[Website](https://umairxdev.github.io/Lumen/) · [Windows setup guide](https://umairxdev.github.io/Lumen/guide/) · [Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/screenshots/Widgets.png" alt="Lumen launcher showing the clock, upcoming meeting and keyboard shortcuts" width="740">
 
