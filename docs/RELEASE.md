@@ -1,10 +1,16 @@
-# Windows preview 0.1.0
+# Lumen Beta 07 for Windows · 0.1.1
 
-**Unsigned Windows x64 development preview.** [Download Beta 06](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) or [browse the release archive](https://github.com/umairxdev/Lumen/releases). Betas 01–04 preserve the original binaries. Their tags contain archival metadata only. No signing certificate or update service is configured. Windows may display an unknown-publisher warning. Keep Windows protections enabled and use a build whose origin you can verify.
+**Unsigned Windows x64 development preview.** [Download Beta 07](https://github.com/umairxdev/Lumen/releases/tag/v0.1.1-beta.7) or [browse the release archive](https://github.com/umairxdev/Lumen/releases). Betas 01–04 preserve the original binaries. Their tags contain archival metadata only. No signing certificate or update service is configured. Windows may display an unknown-publisher warning. Keep Windows protections enabled and use a build whose origin you can verify.
+
+## What changed in Beta 07
+
+- [Clipboard History](CLIPBOARD.md) stays open when you switch apps or copy an entry. Type from the list or preview, then double-click a result to copy. A brief confirmation shows when the copy succeeds.
+- [Notes](NOTES.md) has a formatting toolbar, a clickable checklist summary and a sidebar that folds away in narrow windows.
+- Windows and Check for Updates now report **0.1.1**. Betas 01–06 reported 0.1.0. Use the new MSI to upgrade an installed copy.
 
 ## Starting Lumen with Windows
 
-The Beta 06 MSI installs a per-user **Lumen sign-in** shortcut. Lumen starts in the tray after you sign in. Press **Alt + Space** to open the launcher. Opening Lumen from the Start menu still shows the launcher immediately.
+The Beta 07 MSI installs a per-user **Lumen sign-in** shortcut. Lumen starts in the tray after you sign in. Press **Alt + Space** to open the launcher. Opening Lumen from the Start menu still shows the launcher immediately.
 
 To disable automatic startup, turn off **Settings → General → Start in the tray at sign-in**. The installed edition remembers this choice across upgrades. Portable builds leave startup off unless you enable it. Earlier MSI releases may require you to turn it on manually.
 
@@ -24,8 +30,8 @@ Keep `release.json` and `SHA256SUMS.txt` with the MSI and ZIP. In **Check for Up
 From PowerShell in the release folder, compare the hashes to an independently trusted copy of the checksums.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Lumen-0.1.0-win-x64.zip
-Get-FileHash -Algorithm SHA256 -LiteralPath .\Lumen-0.1.0-win-x64.msi
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Lumen-0.1.1-win-x64.zip
+Get-FileHash -Algorithm SHA256 -LiteralPath .\Lumen-0.1.1-win-x64.msi
 Get-FileHash -Algorithm SHA256 -LiteralPath .\release.json
 Get-Content -LiteralPath .\SHA256SUMS.txt
 ```

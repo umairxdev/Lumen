@@ -1,5 +1,8 @@
 # Lumen guides
 
+**Beta 07 · 0.1.1** brings a persistent [Clipboard History](CLIPBOARD.md) and a redesigned [Notes editor](NOTES.md). See the [upgrade guide](RELEASE.md) for installation and recovery.
+
+
 Start with the [Windows download and keyboard shortcuts](../README.md). The launcher runs in the system tray. Press **Ctrl + ,** in the launcher to change shortcuts, appearance and privacy settings.
 
 ## Choose a task

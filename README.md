@@ -6,10 +6,10 @@
 
 Open an app, find a file, recover a copied link or jot down a thought. All from one shortcut.
 
-[![Download the Windows x64 installer](https://img.shields.io/badge/Windows_x64-Download_MSI-285ABA?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi)
-[![Download the portable ZIP](https://img.shields.io/badge/Beta_06-Portable_ZIP-344155?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip)
+[![Download the Windows x64 installer](https://img.shields.io/badge/Windows_x64-Download_MSI-285ABA?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.1-beta.7/Lumen-0.1.1-win-x64.msi)
+[![Download the portable ZIP](https://img.shields.io/badge/Beta_07-Portable_ZIP-344155?style=for-the-badge)](https://github.com/umairxdev/Lumen/releases/download/v0.1.1-beta.7/Lumen-0.1.1-win-x64.zip)
 
-[Website](https://umairxdev.github.io/Lumen/) · [Windows setup guide](https://umairxdev.github.io/Lumen/guide/) · [Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
+[Website](https://umairxdev.github.io/Lumen/) · [Windows setup guide](https://umairxdev.github.io/Lumen/guide/) · [Release notes](https://github.com/umairxdev/Lumen/releases/tag/v0.1.1-beta.7) · [Quick start](#quick-start) · [Feature tour](#feature-tour) · [Documentation](#documentation) · [Contribute](CONTRIBUTING.md)
 
 <img src="docs/screenshots/Widgets.png" alt="Lumen launcher showing the clock, upcoming meeting and keyboard shortcuts" width="740">
 
@@ -17,13 +17,17 @@ Free and open source · MIT license · Offline by default · No account or telem
 
 </div>
 
+## New in Beta 07
+
+Keep **Clipboard History** open beside **Notes**. Type to find a link, double-click to copy it, then switch back to your note. Your search and selection stay in place. In Notes, use **Aa** to format text or click the checklist progress bar to jump to a task.
+
 ## Quick start
 
-1. [Install the MSI](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.msi) or [extract the portable ZIP](https://github.com/umairxdev/Lumen/releases/download/v0.1.0-beta.6/Lumen-0.1.0-win-x64.zip) and open **Lumen.exe**. Both include .NET. These unsigned previews were tested on Windows 11 x64. [Verify your download](docs/RELEASE.md).
+1. [Install the MSI](https://github.com/umairxdev/Lumen/releases/download/v0.1.1-beta.7/Lumen-0.1.1-win-x64.msi) or [extract the portable ZIP](https://github.com/umairxdev/Lumen/releases/download/v0.1.1-beta.7/Lumen-0.1.1-win-x64.zip) and open **Lumen.exe**. Both include .NET. These unsigned previews were tested on Windows 11 x64. [Verify your download](docs/RELEASE.md).
 2. Press <kbd>Alt</kbd> + <kbd>Space</kbd>. If another app owns that shortcut, check the tray for <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>Space</kbd>.
 3. Type `250 * 18%`. Press <kbd>Enter</kbd> to copy **45**. Search for **Calculator History** to edit the expression and use it again.
 
-> **Upgrading from another beta?** Back up your data and quit Lumen from the tray first. Betas 01–06 share internal version 0.1.0. Keep portable builds in separate folders. They share a Windows profile. [Upgrade and recovery guide](docs/RELEASE.md)
+> **Upgrading from another beta?** Back up your data and quit Lumen from the tray first. Beta 07 upgrades the installed version from 0.1.0 to 0.1.1. Keep portable builds in separate folders. They share a Windows profile. [Upgrade and recovery guide](docs/RELEASE.md)
 
 ## Feature tour
 
@@ -52,7 +56,7 @@ Enable **Clipboard History** in Settings. Press **Ctrl + P** to filter by type, 
 
 Type `note Book the meeting room`. Find it later with `notes meeting`. Organize longer notes with headings, checklists and an outline. [Notes guide](docs/NOTES.md)
 
-![Capture a note without leaving your work](docs/screenshots/Notes-Outline.png)
+![Notes with a checklist and task progress in Glacier](docs/screenshots/Notes-Glacier.png)
 
 </details>
 

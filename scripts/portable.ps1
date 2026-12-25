@@ -43,7 +43,7 @@ $images=New-Item -ItemType Directory -Path (Join-Path $manual.FullName 'screensh
 foreach($guide in 'README','RELEASE','PRIVACY','NOTES','CLIPBOARD','DEVELOPER','LANGUAGE','AI-TOOLS','TRANSFER','EXTENSIONS'){
     Copy-Item -LiteralPath "docs/$guide.md" -Destination $manual.FullName
 }
-foreach($image in 'Widgets','Notes-Outline','SnapWindow','Link-Kit','AI-Extension','Graphite','Porcelain','Settings','Notes-Replace','Notes-Collapsed','Clipboard-Types','Clipboard-Transform','Clipboard-Storage','Clipboard-Filters','Clipboard-Images','Developer-JSON','ImportPreview'){
+foreach($image in 'Widgets','Notes-Glacier','Clipboard-Glacier','Notes-Outline','SnapWindow','Link-Kit','AI-Extension','Graphite','Porcelain','Settings','Notes-Replace','Notes-Collapsed','Clipboard-Types','Clipboard-Transform','Clipboard-Storage','Clipboard-Filters','Clipboard-Images','Developer-JSON','ImportPreview'){
     Copy-Item -LiteralPath "docs/screenshots/$image.png" -Destination $images.FullName
 }
 foreach($source in 'hello/lumen.json','hello/cases.ps1','hello/greet.ps1','linkkit/lumen.json','linkkit/clean.ps1','template/lumen.json','template/main.py'){
