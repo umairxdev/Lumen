@@ -198,11 +198,26 @@ public partial class ClipWindow
         await Save("Clipboard-Selection");
         var ids=SelectedClips().Select(c=>c.Id).ToArray();
         var texts=await app.ClipboardService.With(v=>v.CollectText(ids,default));
-        var combine=new JoinClips(texts,true,true){Owner=this};
-        combine.Show();
-        if(combine.Result!=string.Join(Environment.NewLine,texts))throw new Exception("Clipboard combine order.");
-        await Palette.DrawSurface(combine,"Clipboard-Combine",root);
-        combine.Close();
+        // Exercise the real modal action while its nested dispatcher is processing input.
+        _=Dispatcher.InvokeAsync(()=>Run("copy"));
+        JoinClips? combine=null;
+        for(int i=0;i<150 && combine==null;i++)
+        {
+            await Task.Delay(20);
+            combine=OwnedWindows.OfType<JoinClips>().SingleOrDefault(w=>w.IsLoaded && w.IsVisible);
+        }
+        if(combine==null)throw new Exception("Combine dialog did not open.");
+        var expected=string.Join(Environment.NewLine,texts);
+        try
+        {
+            if(combine.Result!=expected)throw new Exception("Clipboard combine order.");
+            await Palette.DrawSurface(combine,"Clipboard-Combine",root);
+            Palette.ClickFixture(combine,"Copy");
+        }
+        finally{if(combine.IsVisible)combine.Close();}
+        await CheckCopy(expected);
+        if(!ids.SequenceEqual(SelectedClips().Select(c=>c.Id)))throw new Exception("Combined copy changed the selection.");
+        results.Add("PASS combined copy writes once and keeps history and selected entries open");
         Extend(-1);if(SelectedClips().Length!=2)throw new Exception("Shift contraction.");
         Single();if(Multiple || Current==null)throw new Exception("Clear selection.");
         results.Add("PASS range selection, combine and collapse");
