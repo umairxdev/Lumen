@@ -31,6 +31,10 @@ The list keeps pins above the timeline. Use Up and Down to select, Page Up or Pa
 
 ## Using an entry
 
+Hover over an entry to reveal its copy button. The footer briefly confirms a successful copy. For a color, select the HEX or RGB value in the preview to copy that format. A narrow window shows the list on its own. Widen it to bring back the preview.
+
+![Color preview in the Glacier theme](screenshots/Clipboard-Glacier.png)
+
 - Double-click a row or press Ctrl+Enter to copy it. Ctrl+C copies selected text in the search box or preview, or the selected entry if no text is highlighted. Copying keeps the window open, including when you combine entries or transform a copy.
 - Enter follows your preference in Clipboard History settings. By default, it pastes to the previous app when Lumen can verify the destination. Switching away clears the paste destination, so Enter then copies. To paste into a different app, focus its text field and invoke Clipboard History from there. Both actions replace the Windows clipboard.
 - Ctrl+Shift+V pastes plain text or file paths. If a source supplied HTML or RTF together with its Unicode text, Paste as lets you choose one of those representations. Grouped files stay together. File contents are never copied into history.

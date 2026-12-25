@@ -16,6 +16,7 @@
      </Border>
      <ControlTemplate.Triggers>
       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource GlassHover}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/></Trigger>
+      <Trigger Property="IsPressed" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource SelectionTint}"/></Trigger>
       <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Tile" Property="Background" Value="{DynamicResource Selected}"/><Setter Property="Foreground" Value="{DynamicResource Accent}"/></Trigger>
       <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".4"/></Trigger>
      </ControlTemplate.Triggers>
@@ -61,6 +62,7 @@
       </Button>
       <Grid>
        <TextBlock x:Name="Prompt" Text="Search clipboard history…"  FontSize="{DynamicResource SearchSize}" Foreground="{DynamicResource Muted}" Margin="3,0,0,1" VerticalAlignment="Center" IsHitTestVisible="False"/>
+       <Button x:Name="ResetQuery" Style="{StaticResource Tool}" Content="&#xE711;" HorizontalAlignment="Right" Panel.ZIndex="1" FontSize="10" Visibility="Collapsed" ToolTip="Clear search" AutomationProperties.Name="Clear search" Click="ResetQueryClick"/>
        <TextBox x:Name="SearchBox" Style="{x:Null}" Foreground="{DynamicResource Ink}" CaretBrush="{DynamicResource Accent}" BorderThickness="0" Background="Transparent" VerticalContentAlignment="Center" FontSize="{DynamicResource SearchSize}" MaxLength="512" AutomationProperties.Name="Search clipboard history" TextChanged="SearchChanged"/>
       </Grid>
      </DockPanel>
@@ -92,20 +94,32 @@
              <TextBlock x:Name="Header" Text="{Binding Header}" Height="29" Style="{StaticResource Caption}" FontWeight="SemiBold" Padding="10,7,0,0"/>
              <Border x:Name="Selection" Background="Transparent" Height="{DynamicResource RowHeight}" CornerRadius="8" BorderThickness="1" Padding="10,0">
               <DockPanel VerticalAlignment="Center">
-               <Grid Width="20" Height="20" Margin="0,0,10,0">
+               <Grid Width="26" Height="26" Margin="0,0,10,0">
+                <Border Name="IconWash" Background="{Binding Tone}" Opacity=".13" CornerRadius="7"/>
                 <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Text="{Binding Icon}" FontSize="15" Foreground="{Binding Tone}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                <Border Background="{Binding Color}" BorderBrush="{Binding Rim}" BorderThickness="1" Margin="1" CornerRadius="10"/>
-                <Image Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                <Border Background="{Binding Color}" BorderBrush="{Binding Rim}" BorderThickness="1" Margin="3" CornerRadius="10"/>
+                <Border CornerRadius="6" RenderOptions.BitmapScalingMode="HighQuality">
+                 <Border.Background><ImageBrush ImageSource="{Binding Thumb}" Stretch="UniformToFill"/></Border.Background>
+                </Border>
                </Grid>
-               <TextBlock Text="{Binding Time}" DockPanel.Dock="Right" Margin="6,0,0,0" Opacity=".82" Style="{StaticResource Caption}" FontSize="11"/>
+               <Grid DockPanel.Dock="Right" Width="36" Margin="4,0,0,0">
+                <TextBlock x:Name="TimeLabel" Text="{Binding Time}" HorizontalAlignment="Right" Style="{StaticResource Caption}" FontSize="11"/>
+                <Button Name="QuickCopy" Visibility="Collapsed" Style="{StaticResource Tool}" Cursor="Hand" HorizontalAlignment="Right" FontSize="14" Foreground="{DynamicResource Accent}" IsTabStop="False" Content="&#xE8C8;" Click="QuickCopyClick" ToolTip="Copy (Ctrl+Enter)" AutomationProperties.Name="Copy this entry"/>
+               </Grid>
                <TextBlock Text="{Binding Title}" FontSize="{DynamicResource ClipTitle}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </DockPanel>
              </Border>
             </StackPanel>
             <ControlTemplate.Triggers>
+             <DataTrigger Binding="{Binding Item.Type}" Value="Color"><Setter TargetName="IconWash" Property="Visibility" Value="Collapsed"/></DataTrigger>
              <DataTrigger Binding="{Binding Header}" Value=""><Setter TargetName="Header" Property="Visibility" Value="Collapsed"/></DataTrigger>
              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Selection" Property="Background" Value="{DynamicResource GlassHover}"/></Trigger>
-             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Selection" Property="Background" Value="{DynamicResource GlassSelection}"/><Setter TargetName="Selection" Property="BorderBrush" Value="{DynamicResource SelectionEdge}"/></Trigger>
+             <Trigger SourceName="Selection" Property="IsMouseOver" Value="True">
+              <Setter TargetName="QuickCopy" Property="Visibility" Value="Visible"/>
+              <Setter TargetName="TimeLabel" Property="Visibility" Value="Hidden"/>
+             </Trigger>
+             <Trigger Property="IsSelected" Value="True"><Setter TargetName="Selection" Property="Background" Value="{DynamicResource SelectionTint}"/><Setter TargetName="Selection" Property="BorderBrush" Value="{DynamicResource SelectionEdge}"/></Trigger>
+             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Selection" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
             </ControlTemplate.Triggers>
            </ControlTemplate></Setter.Value></Setter>
           </Style>
@@ -115,17 +129,21 @@
       </Border>
       <Grid Grid.Column="1" Name="Right">
        <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-       <Border Grid.RowSpan="2" CornerRadius="0,0,0,0" Background="{DynamicResource Inset}" Opacity=".45"/>
+       <Border Grid.RowSpan="2" CornerRadius="0,0,0,0" Background="{DynamicResource PaperBrush}"/>
 
        <Grid Margin="19,17" x:Name="Preview" ClipToBounds="True">
         <Image x:Name="Picture" Stretch="Uniform" StretchDirection="DownOnly" RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="Image preview"/>
         <TextBox x:Name="BodyText" Style="{x:Null}" Background="Transparent" BorderThickness="0" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Foreground="{DynamicResource Ink}" FontSize="14" AutomationProperties.Name="Clipboard preview"/>
         <StackPanel x:Name="Swatch" VerticalAlignment="Center" HorizontalAlignment="Center">
-         <Border Width="86" Height="86" CornerRadius="43" Background="{DynamicResource GlassSelection}" Padding="3">
+         <Border x:Name="SwatchFrame" Width="86" Height="86" CornerRadius="43" Background="{DynamicResource GlassSelection}" Padding="3">
           <Border x:Name="ColorDisk" CornerRadius="40" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"/>
          </Border>
-         <TextBlock x:Name="ColorCode" FontSize="16" FontWeight="SemiBold" TextAlignment="Center" Margin="0,10,0,3"/>
-         <TextBlock x:Name="ColorRGB" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+         <Button Name="HexButton" Style="{StaticResource Flat}" ToolTip="Copy HEX" AutomationProperties.Name="Copy HEX" Click="CopyHexClick" Margin="0,6,0,0" Padding="8,2">
+          <TextBlock x:Name="ColorCode" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextAlignment="Center"/>
+         </Button>
+         <Button Name="RgbButton" Style="{StaticResource Flat}" ToolTip="Copy RGB" AutomationProperties.Name="Copy RGB" Click="CopyRgbClick" Padding="8,2">
+          <TextBlock x:Name="ColorRGB" Style="{StaticResource Caption}" HorizontalAlignment="Center"/>
+         </Button>
         </StackPanel>
         <StackPanel x:Name="Address" VerticalAlignment="Center">
          <TextBlock x:Name="AddressIcon" Foreground="{DynamicResource Accent}" FontFamily="Segoe MDL2 Assets" FontSize="27" HorizontalAlignment="Center"/>
@@ -134,7 +152,9 @@
         </StackPanel>
        </Grid>
        <Border Grid.Row="1" x:Name="Info" Padding="19,11,19,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource GlassRule}">
-        <StackPanel Name="Facts"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="170">
+         <StackPanel Name="Facts"/>
+        </ScrollViewer>
        </Border>
       </Grid>
      </Grid>
@@ -144,7 +164,7 @@
        <ListBox x:Name="VariantList" Style="{StaticResource QuietList}" AutomationProperties.Name="Available formats" SelectionChanged="VariantSelected"/>
       </Border>
       <Grid Grid.Column="1">
-       <Border Background="{DynamicResource Inset}" Opacity=".45"/>
+       <Border Background="{DynamicResource PaperBrush}"/>
        <DockPanel Margin="20,16,16,12">
         <DockPanel DockPanel.Dock="Top" Margin="1,0,4,11">
          <TextBlock DockPanel.Dock="Right" x:Name="VariantSize" Style="{StaticResource Caption}" Margin="8,0,0,0"/>
@@ -181,7 +201,13 @@
        </Button>
        <Button x:Name="Pause" Style="{StaticResource Tool}" FontSize="13" Content="&#xE77F;" Click="PauseClick" Margin="-6,0,3,0"/>
        <TextBlock x:Name="LiveClip" Width="0" Height="0" Opacity="0" IsHitTestVisible="False" AutomationProperties.LiveSetting="Polite"/>
-       <TextBlock x:Name="Status" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="Clipboard History" AutomationProperties.LiveSetting="Polite"/>
+       <Grid>
+        <TextBlock x:Name="Status" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" Text="Clipboard History" AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Name="Receipt" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center" IsHitTestVisible="False">
+         <TextBlock Text="&#xE73E;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="13" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="1,0,6,0"/>
+         <TextBlock Name="Confirmation" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="12" AutomationProperties.LiveSetting="Polite"/>
+        </StackPanel>
+       </Grid>
       </DockPanel>
      </Border>
     </Grid>

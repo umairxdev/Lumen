@@ -11,9 +11,18 @@ public record Note(string Id,string Body,bool Pinned,long Modified)
     {
         get
         {
-            int line=Body.IndexOf('\n');
-            string value=line<0?"":Body[(line+1)..].Trim().ReplaceLineEndings(" ").TrimStart('#','>',' ','-','*');
-            return value.Length==0?"No additional text":value[..Math.Min(96,value.Length)];
+            int titleEnd=Body.IndexOf('\n');
+            if(titleEnd<0)return "No additional text";
+            foreach(var line in Body.AsSpan(titleEnd+1).EnumerateLines())
+            {
+                var text=line.Trim().TrimStart("#> -*".AsSpan());
+                if(text.StartsWith("[ ] ") || text.StartsWith("[x] ") || text.StartsWith("[X] "))text=text[4..].TrimStart();
+                if(text.IsEmpty || text.StartsWith("\u0060\u0060\u0060") || text.StartsWith("~~~"))continue;
+                int length=Math.Min(96,text.Length);
+                if(char.IsHighSurrogate(text[length-1]))length--;
+                return text[..length].ToString();
+            }
+            return "No additional text";
         }
     }
     public string Date=>DateTimeOffset.FromUnixTimeSeconds(Modified).LocalDateTime is var local && local.Date==DateTime.Today

@@ -14,6 +14,8 @@ static class ScheduleChecks
             var numbered="1. Test\n  - Nested\n2. Ship\n3. Repeat";
             check(Edited(numbered,NoteFormatting.Reorder(numbered,0,3)!)=="1. Ship\n2. Repeat\n3. Test\n  - Nested" &&
                 NoteFormatting.Reorder(numbered,1,3)==null,"move to sibling preserves numbering and children");
+            check(new Note("p","# Plan\r\n\r\n- [ ] Design review\r\n## Decisions",false,1).Preview=="Design review" &&
+                new Note("p","Title\n\n",false,1).Preview=="No additional text","note cards show the first meaningful line");
             var book=new Notebook(root);
             book.Save("a","buy milk",true);
             check(book.Search("mil",default).Single().Pinned,"note text and pin");

@@ -64,6 +64,7 @@ public partial class ClipWindow : Window
     readonly Dictionary<long,BitmapSource> thumbCache=[];
     readonly Queue<long> thumbOrder=[];
     readonly DispatcherTimer searchDebounce;
+    readonly DispatcherTimer receiptTimer=new(){Interval=TimeSpan.FromMilliseconds(1450)};
     readonly App app=App.Current;
     readonly ClipboardAccess service;
     readonly ActionShelf shelf;
@@ -141,6 +142,7 @@ public partial class ClipWindow : Window
             CaptionHeight=0,CornerRadius=new(0),GlassFrameThickness=new(0),ResizeBorderThickness=new(14),UseAeroCaptionButtons=false});
         searchDebounce=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(55)};
         searchDebounce.Tick+=(_,_)=>{searchDebounce.Stop();if(!closing)Reload(typed:true);};
+        receiptTimer.Tick+=(_,_)=>ClearReceipt();
         shelf=new(this,Workspace);
         shelf.Dismissed+=()=>{
             if(!closing && IsActive && !VariantOutput.IsKeyboardFocused)SearchBox.Focus();
@@ -151,7 +153,8 @@ public partial class ClipWindow : Window
         SourceInitialized+=(_,_)=>Place();
         LocationChanged+=(_,_)=>{if(IsVisible && !closing && WindowState!=WindowState.Minimized)glass?.Show();};
         StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized)glass?.Hide();else RefreshGlass();};
-        SizeChanged+=(_,_)=>RefreshGlass();
+        SizeChanged+=(_,_)=>{FitBrowser();RefreshGlass();};
+        Preview.SizeChanged+=(_,_)=>SwatchFrame.Width=SwatchFrame.Height=Math.Clamp(Preview.ActualHeight-64,30,86);
         DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(RefreshGlass);
         Loaded+=(_,_)=>{
             SearchBox.Focus();
@@ -165,6 +168,7 @@ public partial class ClipWindow : Window
         Closed+=(_,_)=>
         {
             closing=true;
+            receiptTimer.Stop();
             searchDebounce.Stop();
             service.Changed-=Refresh;
             ResetVariantJob();
@@ -225,11 +229,19 @@ public partial class ClipWindow : Window
             int y=rect.Top+(int)Math.Max(0,Math.Min(rh-Height*scale,rh*Theme.Current.Position/100.0));
             Studio.PositionPhysical(this,x,y,scale);
         }
-        if(Height<440) Info.Visibility=Visibility.Collapsed;
-        if(Width<530) { Right.Visibility=Visibility.Collapsed;Browser.ColumnDefinitions[1].Width=new(0); }
+        FitBrowser();
         RefreshGlass();
         BuildTypes();
         Highlight();
+    }
+    void FitBrowser()
+    {
+        double width=ActualWidth>0?ActualWidth:Width;
+        double height=ActualHeight>0?ActualHeight:Height;
+        bool compact=width<550;
+        Right.Visibility=compact?Visibility.Collapsed:Visibility.Visible;
+        Browser.ColumnDefinitions[1].Width=compact?new(0):new(57,GridUnitType.Star);
+        Info.Visibility=app.Clips.ShowInfo && height>=470?Visibility.Visible:Visibility.Collapsed;
     }
     internal void RefreshGlass()
     {
@@ -257,8 +269,11 @@ public partial class ClipWindow : Window
         SearchBox.SelectedText=e.Text;
         SearchBox.Select(start+e.Text.Length,0);
     }
+    void ResetQueryClick(object sender,RoutedEventArgs args){SearchBox.Clear();SearchBox.Focus();}
     void SearchChanged(object sender,TextChangedEventArgs args)
     {
+        ResetQuery.Visibility=SearchBox.Text.Length>0 && SearchBox.IsEnabled?Visibility.Visible:Visibility.Collapsed;
+        SearchBox.Margin=new(0,0,ResetQuery.Visibility==Visibility.Visible?32:0,0);
         Prompt.Visibility=SearchBox.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         if(!IsLoaded)return;
         if(InVariants){FilterVariants();return;}
@@ -283,7 +298,7 @@ public partial class ClipWindow : Window
         bool active=app.Clips.Enabled && !app.Clips.Paused;
         Pause.Content=active?"\uE77F":app.Clips.Enabled?"\uE769":"\uE7BA";
         Pause.SetResourceReference(ForegroundProperty,active?"Muted":"Accent");
-        Info.Visibility=app.Clips.ShowInfo && Height>=440?Visibility.Visible:Visibility.Collapsed;
+        FitBrowser();
         var label=active?"Pause history":app.Clips.Enabled?"Resume history":"Enable history";
         Pause.ToolTip=label;AutomationProperties.SetName(Pause,label);
         UpdateTransfer();

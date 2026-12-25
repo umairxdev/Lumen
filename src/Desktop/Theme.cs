@@ -88,6 +88,10 @@ public static class Theme
         r["GlassSelection"]=contrast?r["Selected"]:Tint(36,26);
         r["GlassHover"]=contrast?r["Key"]:Tint(16,11);
         r["Rim"]=contrast?Brushes.Transparent:Freeze(new LinearGradientBrush(Color.FromArgb(bright?(byte)45:(byte)13,255,255,255),Color.FromArgb(0,255,255,255),78));
+        var accentWash=((SolidColorBrush)r["Accent"]).Color;
+        accentWash.A=bright?(byte)32:(byte)39;
+        r["SelectionTint"]=contrast?r["Selected"]:Freeze(new SolidColorBrush(accentWash));
+        r["PaperBrush"]=contrast?r["Panel"]:bright?Freeze(new SolidColorBrush(Color.FromArgb(164,255,255,255))):r["Canvas"];
         r["ClipTitle"]=(double)Current.FontSize;
         r["RowHeight"]=(double)Current.RowHeight;
         r["LineHeight"]=(double)Current.RowHeight-4;

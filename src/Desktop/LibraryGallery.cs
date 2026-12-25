@@ -16,7 +16,7 @@ public partial class Palette
             book.Save("gallery-shortcuts","# Useful shortcuts\r\nCtrl + K for actions in the launcher.",false);
             book.Save("gallery-retro","# Weekly review\r\nThe prototypes are ready for a first look.",false);
             book.Save("gallery-workshop","# Workshop agenda\r\nPlan a quiet space for sketching and discussion.",true);
-            return book.Save("gallery-design","# Design review\r\nThursday, 10:30 am · Studio 2\r\n\r\n## Decisions\r\nKeep the new search field **visible**. Use the same shortcuts in every view.\r\n\r\n## Before the review\r\n- [x] Collect feedback from the team\r\n- [ ] Check the compact layout\r\n- [ ] Share the prototype with Priya\r\n\r\n> Bring the printed color samples.",true);
+            return book.Save("gallery-design","# Design review\r\nThursday, 10:30 am · Studio 2\r\n\r\n## Decisions\r\nKeep the new search field **visible**. Use the same shortcuts in every view.\r\n\r\n## Before the review\r\n- [x] Collect feedback from the team\r\n- [ ] Check the compact layout\r\n- [ ] Share the prototype with Umair\r\n\r\n> Bring the printed color samples.",true);
         });
         var window=new NoteWindow(active,true){Owner=this};window.Show();
         try{await window.VerifyLibrary(app.Root);}finally{window.Close();}
@@ -65,7 +65,19 @@ public partial class NoteWindow
         }
         await Until(()=>Results.Items.Count>=6 && !loading,"initial results");
         ShowPreview(true);
+        if(TaskLabel.Text!="1 of 3 complete" || !ProgressButton.IsVisible || FormatStrip.IsVisible)
+            throw new Exception("Reading mode task summary.");
         await Palette.DrawSurface(this,"Notes",root);
+        Theme.Apply("Glacier",true,Theme.Current with {Motion=true});Compose();
+        await Palette.DrawSurface(this,"Notes-Glacier",root);
+        var normal=(Width,Height);
+        Width=MinWidth;Height=MinHeight;
+        await Palette.DrawSurface(this,"Notes-Narrow",root);
+        if(!previewButton.IsVisible || !ProgressButton.IsVisible || modeLabel.IsVisible || Library.IsVisible)throw new Exception("Narrow note controls.");
+        (Width,Height)=normal;
+        await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+        if(!Library.IsVisible)throw new Exception("Sidebar did not return after resizing.");
+        Theme.Apply("Dark",false);Compose();
         if(Preview.Document.Blocks.Count<6)throw new Exception("Markdown preview.");
         int expanded=Preview.Document.Blocks.Count;
         ToggleSection(2);await viewSave;
@@ -74,7 +86,7 @@ public partial class NoteWindow
         await Palette.DrawSurface(this,"Notes-Collapsed",root);
         FoldAll(false);await viewSave;
         if(Preview.Document.Blocks.Count!=expanded)throw new Exception("Restoring section.");
-        Outline();
+        ProgressButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(!shelf.Opened || shelf.ItemCount!=6)throw new Exception("Expected three tasks and three headings.");
         await Palette.DrawSurface(this,"Notes-Outline",root);shelf.Hide();
         ShowPreview(false);
@@ -91,7 +103,9 @@ public partial class NoteWindow
         Editor.Undo();
         if(Editor.Text!=before)throw new Exception("Replace all undo.");
         FindVisible(false);
-        Editor.Select(2,6);Format("bold");
+        if(!FormatStrip.IsVisible || ProgressButton.IsVisible)throw new Exception("Editing toolbar visibility.");
+        Editor.Select(2,6);
+        FormatTools.Children.OfType<Button>().Single(b=>b.ToolTip?.ToString()=="Bold (Ctrl B)").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if(!Editor.Text.StartsWith("# **Design**"))throw new Exception("Selection formatting.");
         await Flush();
         var stored=await Task.Run(()=>app.Book.Value.Get(current.Id));
@@ -139,6 +153,6 @@ public partial class NoteWindow
         await Until(()=>!trash && !loading,"restore note");
         if(await Task.Run(()=>app.Book.Value.Get(created)?.Body)!="# Fast edit\r\nReopen this")throw new Exception("Restored body.");
         }
-        await File.WriteAllLinesAsync(Path.Combine(root,"notes-checks.txt"),["PASS note library and rendered Markdown","PASS collapsed headings persist with the original body","PASS find and navigate matching text","PASS replace all in one undo","PASS Trash hides replacement controls","PASS edit and flush to SQLite","PASS search, switch and checklist","PASS heading and task navigation","PASS move and undo a checklist item","PASS quick switching and new draft","PASS trash and restore across 6 fast filter changes"]);
+        await File.WriteAllLinesAsync(Path.Combine(root,"notes-checks.txt"),["PASS note library and rendered Markdown","PASS task summary opens outline","PASS compact reading controls","PASS editing toolbar formats the selected text","PASS collapsed headings persist with the original body","PASS find and navigate matching text","PASS replace all in one undo","PASS Trash hides replacement controls","PASS edit and flush to SQLite","PASS search, switch and checklist","PASS heading and task navigation","PASS move and undo a checklist item","PASS quick switching and new draft","PASS trash and restore across 6 fast filter changes"]);
     }
 }

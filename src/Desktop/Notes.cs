@@ -49,7 +49,9 @@ public partial class NoteWindow:Window
     readonly StudioFrame frame;
     readonly ActionShelf shelf;
     readonly TextBox search;
-    readonly Button pin,previewButton,toggle,newButton;
+    readonly Button pin,previewButton,toggle,newButton,outlineButton;
+    readonly TextBlock modeLabel=Studio.Text("",12.5,"Accent",true);
+    readonly TextBlock modeIcon=Studio.Symbol("",14,"Accent");
     readonly DispatcherTimer autosave=new(){Interval=TimeSpan.FromMilliseconds(450)};
     readonly DispatcherTimer refresh=new(){Interval=TimeSpan.FromMilliseconds(90)};
     readonly CancellationTokenSource lifetime=new();
@@ -62,7 +64,7 @@ public partial class NoteWindow:Window
     bool dirty,updating,closing,approve,selecting,loading,preview,deleting,trash;
     int revision,limit=100;
     internal string NoteId=>current.Id;
-    internal bool IsLibrary=>Library.Visibility==Visibility.Visible;
+    internal bool IsLibrary {get;private set;}
     NoteScope Filter=>(NoteScope)Math.Max(0,Scope.SelectedIndex);
     static Note Draft()=>new(Guid.NewGuid().ToString("N"),"",false,DateTimeOffset.Now.ToUnixTimeSeconds());
     public NoteWindow(Note? note=null,bool library=false)
@@ -74,7 +76,16 @@ public partial class NoteWindow:Window
         var body=Host;Content=null;frame=new(this,body,true);shelf=new(this,body);
         if(!library){Width=525;Height=442;}
         Topmost=!library && app.Config.NoteTop;
-        SearchHost.Children.Add(Studio.Search(out search,"Search notes"));
+        var field=Studio.Search(out search,"Search notes");
+        SearchHost.Children.Add(field);
+        var reset=Studio.Icon("\uE711","Clear search",()=>{search.Clear();search.Focus();},10);
+        reset.HorizontalAlignment=HorizontalAlignment.Right;reset.Visibility=Visibility.Collapsed;
+        field.Children.Add(reset);
+        search.TextChanged+=(_,_)=>
+        {
+            reset.Visibility=search.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
+            search.Margin=new(30,0,search.Text.Length>0?30:6,0);
+        };
         NewButton.Children.Add(Studio.Icon("\uE710","New note (Ctrl+N)",()=>Safe(NewNote)));
         Scope.ItemsSource=new[]{"All Notes","Pinned","Open Tasks","Trash"};Scope.SelectedIndex=0;
         Results.ItemsSource=shown;
@@ -98,12 +109,21 @@ public partial class NoteWindow:Window
         Results.MouseDoubleClick+=(_,_)=>FocusDocument();
         Results.PreviewKeyDown+=(_,e)=>{if(e.Key==Key.Enter){e.Handled=true;FocusDocument();}};
         Studio.Draggable(this,Toolbar);Studio.Draggable(this,LibraryHeader);
-        toggle=Studio.Icon("\uE700","Toggle note list (Ctrl+Shift+F)",()=>ShowLibrary(!IsLibrary));
+        toggle=Studio.Icon("\uE700","Show or hide note list",()=>ShowLibrary(!Library.IsVisible));
         newButton=Studio.Icon("\uE710","New note (Ctrl+N)",()=>Safe(NewNote));
         LeftTools.Children.Add(toggle);LeftTools.Children.Add(newButton);
         pin=Studio.Icon("\uE718","Pin note (Ctrl+.)",TogglePin);
         previewButton=Studio.Icon("\uE890","Preview (Ctrl+Shift+P)",()=>ShowPreview(!preview));
-        RightTools.Children.Add(pin);RightTools.Children.Add(previewButton);
+        previewButton.Width=double.NaN;
+        previewButton.Padding=new(8,0,8,0);
+        previewButton.Margin=new(2,0,6,0);
+        var mode=new StackPanel{Orientation=Orientation.Horizontal};
+        modeLabel.Margin=new(7,0,0,0);
+        mode.Children.Add(modeIcon);mode.Children.Add(modeLabel);
+        previewButton.Content=mode;
+        outlineButton=Studio.Icon("\uE8FD","Go to a heading or task (Ctrl+J)",Outline);
+        RightTools.Children.Add(outlineButton);RightTools.Children.Add(pin);RightTools.Children.Add(previewButton);
+        BuildFormatTools();
         RightTools.Children.Add(Studio.Icon("\uE711","Close",Close,11));
         BuildFind();
         ShowLibrary(library);
@@ -132,33 +152,67 @@ public partial class NoteWindow:Window
     }
     void ShowLibrary(bool visible)
     {
+        IsLibrary=visible;
+        if(visible && IsLoaded && Width<640)Width=Math.Min(MaxWidth,842);
+        Fit();
+        if(!IsLoaded)return;
+        if(visible){search.Focus();search.SelectAll();Safe(()=>Reload());}
+        else FocusDocument();
+    }
+    void DisplaySidebar(bool visible)
+    {
+        if(toggle.Content is System.Windows.Shapes.Path && visible==(Library.Visibility==Visibility.Visible))return;
+        bool moveFocus=!visible && Library.IsKeyboardFocusWithin;
         Library.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
-        LibraryWidth.Width=new(visible?244:0);
         var pane=new System.Windows.Shapes.Path{Data=Geometry.Parse("M3,1 L15,1 Q17,1 17,3 L17,12 Q17,14 15,14 L3,14 Q1,14 1,12 L1,3 Q1,1 3,1 M6,1 L6,14"),
             StrokeThickness=1.25,Width=16,Height=14,Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         pane.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty,visible?"Ink":"Muted");toggle.Content=pane;
         newButton.Visibility=visible?Visibility.Collapsed:Visibility.Visible;
         Paper.CornerRadius=visible?new(0,15,15,0):new(15);
-        if(!IsLoaded)return;
-        if(visible){if(Width<720)Width=Math.Min(MaxWidth,842);FocusLibrary();Safe(()=>Reload());}
-        else FocusDocument();
+        if(moveFocus)FocusDocument();
     }
+    void BuildFormatTools()
+    {
+        var more=Studio.Icon("","Formatting options (/)",()=>shelf.Show(Formatting(),top:true));
+        more.Content=Studio.Text("Aa",15,"Ink",true);
+        FormatTools.Children.Add(more);
+        foreach(var id in new[]{"bold","italic","task","bullet","link","code"})
+        {
+            if(id=="bold" || id=="task")
+            {
+                var rule=new Border{Width=1,Height=14,Margin=new(6,0,6,0)};
+                rule.SetResourceReference(Border.BackgroundProperty,"GlassRule");
+                FormatTools.Children.Add(rule);
+            }
+            var tool=formats.Single(x=>x.Format==id);
+            var button=Studio.Icon(tool.Glyph,$"{tool.Caption} ({tool.Shortcut})",()=>Format(id));
+            button.Content=Studio.Symbol(tool.Glyph,14);
+            FormatTools.Children.Add(button);
+        }
+    }
+    void OpenOutline(object sender,RoutedEventArgs e)=>Outline();
     void Fit()
     {
-        if(IsLibrary && ActualWidth<656 && ActualWidth>0)
-        {
-            LibraryWidth.Width=new(Math.Clamp(ActualWidth*.36,140,225));
-            Count.Visibility=Visibility.Collapsed;
-        }
-        else
-        {
-            LibraryWidth.Width=new(IsLibrary?244:0);
-            Count.Visibility=ActualWidth<460?Visibility.Collapsed:Visibility.Visible;
-        }
+        double width=WindowState==WindowState.Normal?Width:ActualWidth;
+        bool visible=IsLibrary && (width>=640 || MaxWidth<640);
+        DisplaySidebar(visible);
+        double list=visible?Math.Clamp(width*.32,185,264):0;
+        LibraryWidth.Width=new(list);
+        double space=width-list-28;
+        Count.Visibility=space<390?Visibility.Collapsed:Visibility.Visible;
+        LibraryCount.Visibility=ActualHeight<400?Visibility.Collapsed:Visibility.Visible;
+        Scope.MaxWidth=Math.Max(96,list-58);
+        outlineButton.Visibility=space<380 || trash?Visibility.Collapsed:Visibility.Visible;
+        Sheet.Margin=space<490?new(12,10,9,8):new(26,16,23,12);
+        FormatTools.Margin=new(space<490?10:24,0,0,0);
+        for(int i=1;i<FormatTools.Children.Count;i++)
+            FormatTools.Children[i].Visibility=space>=305 || i<4?Visibility.Visible:Visibility.Collapsed;
+        modeLabel.Visibility=space<390?Visibility.Collapsed:Visibility.Visible;
+        NoteTitle.Visibility=space<305?Visibility.Collapsed:Visibility.Visible;
     }
     internal void FocusLibrary()
     {
-        if(!IsLibrary)ShowLibrary(true);
+        if(!IsLibrary || !Library.IsVisible){ShowLibrary(true);return;}
         search.Focus();search.SelectAll();
     }
     internal void FocusDocument()
@@ -174,6 +228,7 @@ public partial class NoteWindow:Window
     }
     void Report(string message,bool error=false)
     {
+        if(Status.Text!=message && !error)WorkspaceFeedback.Reveal(Status);
         Status.Text=message;Status.ToolTip=message;Status.SetResourceReference(TextBlock.ForegroundProperty,error?"Alert":"Muted");
     }
     void Changed()
@@ -182,7 +237,7 @@ public partial class NoteWindow:Window
         dirty=true;revision++;
         Placeholder.Visibility=Editor.Text==""?Visibility.Visible:Visibility.Collapsed;
         current=current with {Body=Editor.Text};
-        NoteTitle.Text=current.Title;
+        if(!preview)NoteTitle.Text=current.Title;
         Report("Editing…");
         autosave.Stop();autosave.Start();
     }
@@ -214,6 +269,7 @@ public partial class NoteWindow:Window
             var saved=await task;
             if(closing || stamp!=revision || current.Id!=note.Id)return;
             current=saved with {Folds=FoldState()};Report("Saved on this PC");
+            if(preview)UpdateCaption();
             if(IsLibrary && !loading && !deleting && !searchPending)Safe(()=>Reload());
             app.NotesChanged(this);
         }
@@ -245,7 +301,7 @@ public partial class NoteWindow:Window
         Editor.FontSize=Placeholder.FontSize=Math.Clamp(app.Config.NoteSize,12,22);
         Editor.SpellCheck.IsEnabled=app.Config.NoteSpelling && !trash;
         Editor.CaretIndex=Editor.Text.Length;Editor.ScrollToHome();
-        NoteTitle.Text=note.Title;RefreshPin();UpdateStats();
+        RefreshPin();UpdateStats();
         bool blankDay=note.Id.StartsWith("daily-",StringComparison.Ordinal) && note.Body.StartsWith("# ") && !note.Body.Trim().Contains('\n');
         ShowPreview(removed || app.Config.NotePreview && note.Body.Trim()!="" && !blankDay,false);
         Report(removed?"In Trash":note.Body.Length==0?"New note":"Saved on this PC");
@@ -314,6 +370,7 @@ public partial class NoteWindow:Window
         NoMatch.Visibility=rows.Count==0?Visibility.Visible:Visibility.Collapsed;
         // Update only changed cards during autosave, preserving scroll position and focus.
         int visible=Math.Min(count,rows.Count);
+        LibraryCount.Text=visible==0?"":visible==1?"1 note":$"{visible:N0}{(rows.Count>count?"+":"")} notes";
         while(shown.Count>visible)shown.RemoveAt(shown.Count-1);
         for(int i=0;i<visible;i++)
         {

@@ -104,6 +104,7 @@ public partial class ClipWindow
                     else {Fact("Characters",info.Characters.ToString("N0"));Fact("Words",info.Words.ToString("N0"));}
                     break;
             }
+            WorkspaceFeedback.Reveal(Preview);
             if(row.Copies>1)Fact("Times copied",row.Copies.ToString("N0"));
             Fact("Last copied",When(row.At));
             if(row.First>0 && row.First!=row.At)Fact("First copied",When(row.First));
@@ -205,9 +206,20 @@ public partial class ClipWindow
         }
         Run(!canPaste || app.Clips.PrimaryCopy?"copy":"paste");
     }
+    void CopyHexClick(object sender,RoutedEventArgs args)=>Run("hex");
+    void CopyRgbClick(object sender,RoutedEventArgs args)=>Run("rgb");
+    void QuickCopyClick(object sender,RoutedEventArgs e)
+    {
+        if(pending || running || sender is not Button {DataContext:ClipRow row})return;
+        e.Handled=true;
+        if(Multiple)Clips.UnselectAll();
+        Clips.SelectedItem=row;
+        SearchBox.Focus();
+        Run("copy");
+    }
     void DoubleClick(object sender,MouseButtonEventArgs e)
     {
-        if(e.ChangedButton!=MouseButton.Left || pending || Keyboard.Modifiers!=ModifierKeys.None ||
+        if(e.ChangedButton!=MouseButton.Left || pending || Keyboard.Modifiers!=ModifierKeys.None || e.Source is Button ||
             sender is not ListBoxItem {DataContext:ClipRow row} || Current!=row || Multiple)return;
         e.Handled=true;
         Run("copy");
@@ -302,6 +314,7 @@ public partial class ClipWindow
             if(searchPending && action is "copy" or "paste" or "plain")queuedTransfer=action;
             return;
         }
+        ClearReceipt();
         running=true;
         var row=Current?.Item;
         if(shelf.Opened)HideActions();
@@ -451,6 +464,12 @@ public partial class ClipWindow
             if(refreshQueued && !Multiple && !InVariants && !closing && !TypeOverlay.IsVisible){refreshQueued=false;Reload(true);}
         }
     }
+    void ClearReceipt()
+    {
+        receiptTimer.Stop();
+        Receipt.Visibility=Visibility.Collapsed;
+        Status.Visibility=Visibility.Visible;
+    }
     async Task Transfer(ClipboardItem item,bool paste,bool plain=false,long? id=null)
     {
         if(closing)return;
@@ -461,7 +480,12 @@ public partial class ClipWindow
         }
         else await copy(item,plain);
         if(closing)return;
-        Status.Text=paste?"Pasted.":"Copied.";
+        receiptTimer.Stop();
+        Confirmation.Text=paste?"Pasted":"Copied";
+        Status.Visibility=Visibility.Hidden;
+        Receipt.Visibility=Visibility.Visible;
+        WorkspaceFeedback.Reveal(Receipt);
+        receiptTimer.Start();
         if(id is long used && app.Clips.MoveToTop)
         {
             await service.With(v=>{v.Touch(used,DateTimeOffset.UtcNow.ToUnixTimeSeconds());return true;});

@@ -6,16 +6,28 @@ namespace Lumen;
 
 public partial class NoteWindow
 {
+    void UpdateCaption()
+    {
+        var date=DateTimeOffset.FromUnixTimeSeconds(current.Modified).LocalDateTime;
+        NoteTitle.Text=preview?date.ToString(date.Date==DateTime.Today?"'Today at' h:mm tt":"MMM d, yyyy  ·  h:mm tt"):current.Title;
+    }
     void ShowPreview(bool show,bool focus=true)
     {
         if(show)HideFind();
         preview=show;
         if(show)Compose();
+        UpdateCaption();
+        FormatStrip.Visibility=show || trash?Visibility.Collapsed:Visibility.Visible;
+        if(!show)ProgressButton.Visibility=Visibility.Collapsed;
+        Fit();
         Editor.Visibility=show?Visibility.Collapsed:Visibility.Visible;
         Placeholder.Visibility=!show && Editor.Text==""?Visibility.Visible:Visibility.Collapsed;
         Preview.Visibility=show?Visibility.Visible:Visibility.Collapsed;
         var hint=show?"Edit Markdown (Ctrl+Shift+P)":"Preview Markdown (Ctrl+Shift+P)";
-        previewButton.Content=Studio.Symbol(show?"\uE70F":"\uE890",15,show?"Accent":"Muted");
+        modeIcon.Text=show?"\uE70F":"\uE890";
+        modeLabel.Text=show?"Edit":"Preview";
+        previewButton.Visibility=trash?Visibility.Collapsed:Visibility.Visible;
+        WorkspaceFeedback.Reveal(DocumentHost);
         previewButton.ToolTip=hint;Studio.Describe(previewButton,hint);
         if(focus)FocusDocument();
     }
@@ -28,7 +40,7 @@ public partial class NoteWindow
         };
         string body=Editor.Text;
         bool block=false;
-        int cursor=0,through=0;
+        int cursor=0,through=0,completed=0,total=0;
         var lines=body.Split('\n',5001);
         if(lines.Length>5000)lines=lines[..5000];
         ReadHeadings(lines);
@@ -37,8 +49,18 @@ public partial class NoteWindow
         {
             string original=lines[line];
             int position=cursor;cursor+=original.Length+1;
-            if(line<through)continue;
             var raw=original.TrimEnd('\r');
+            var task=NoteFormatting.TaskLine().Match(raw);
+            if(!block && task.Success)
+            {
+                total++;
+                if(task.Groups["mark"].Value is "X" or "x")completed++;
+            }
+            if(line<through)
+            {
+                if(raw.StartsWith("\u0060\u0060\u0060") || raw.StartsWith("~~~"))block=!block;
+                continue;
+            }
             var p=new Paragraph{Margin=new(0,1,0,6),LineHeight=Editor.FontSize*1.46};
             if(raw.StartsWith("\u0060\u0060\u0060") || raw.StartsWith("~~~"))
             {block=!block;continue;}
@@ -54,7 +76,6 @@ public partial class NoteWindow
                 p.BorderBrush=(Brush)FindResource("GlassRule");p.BorderThickness=new(0,1,0,0);p.Margin=new(0,11,0,1);
                 p.FontSize=2;p.LineHeight=2;doc.Blocks.Add(p);continue;
             }
-            var task=NoteFormatting.TaskLine().Match(raw);
             if(!trash && (task.Success || Regex.IsMatch(raw,@"^\s*(?:[-+*]|\d+[.)])\s")))AttachReorder(p,line);
             int level=raw.TakeWhile(c=>c=='#').Count();
             if(level is >0 and <=6 && raw.Length>level && raw[level]==' ')
@@ -110,6 +131,13 @@ public partial class NoteWindow
             doc.Blocks.Add(p);
         }
         if(cursor<body.Length)doc.Blocks.Add(new Paragraph(new Run("Preview shortened. Switch to Edit to see the whole note.")){Foreground=(Brush)FindResource("Muted")});
+        ProgressButton.Visibility=total>0 && !trash && cursor>=body.Length?Visibility.Visible:Visibility.Collapsed;
+        if(total>0)
+        {
+            TaskLabel.Text=completed==total?"All tasks complete":$"{completed} of {total} complete";
+            Studio.Describe(ProgressButton,$"{completed} of {total} tasks complete. Show outline");
+            WorkspaceFeedback.Progress(TaskFill,(double)completed/total);
+        }
         movingLine=null;Preview.Document=doc;Preview.ScrollToHome();
     }
     int? movingLine;

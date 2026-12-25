@@ -157,13 +157,14 @@ public partial class ClipWindow
         VariantTitle.Text="Edit copy";VariantSize.Text="";
         Status.Text=canPaste?"Paste  ·  Ctrl Shift Enter":"Edit copy";
         VariantButton(true);
-        VariantList.IsEnabled=SearchBox.IsEnabled=false;
+        VariantList.IsEnabled=SearchBox.IsEnabled=false;ResetQuery.Visibility=Visibility.Collapsed;
         VariantOutput.Focus();VariantOutput.CaretIndex=VariantOutput.Text.Length;
     }
     void CancelEdit()
     {
         VariantOutput.IsUndoEnabled=false;
         VariantList.IsEnabled=SearchBox.IsEnabled=true;
+        ResetQuery.Visibility=SearchBox.Text.Length>0?Visibility.Visible:Visibility.Collapsed;
         SearchBox.Focus();VariantSelected(VariantList,null);
     }
     void VariantActions()
