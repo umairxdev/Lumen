@@ -10,6 +10,10 @@ $app=Join-Path $env:LOCALAPPDATA 'Programs\Lumen'
 $start=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Programs)) 'Lumen.lnk'
 $login=Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::Startup)) 'Lumen sign-in.lnk'
 $key='HKCU:\Software\Lumen\Installer'
+# Per-user MSI products can be registered without a CurrentVersion\Uninstall entry.
+$installer=New-Object -ComObject WindowsInstaller.Installer
+$upgradeCode=([guid]([xml](Get-Content -Raw -LiteralPath 'installer/Lumen.wxs')).Wix.Package.UpgradeCode).ToString('B').ToUpperInvariant()
+if(@($installer.RelatedProducts($upgradeCode)).Count){throw 'This test requires a clean Windows Installer registration.'}
 foreach($path in $app,$start,$login,$profilePath,$key){
     if(Test-Path -LiteralPath $path){throw "This test requires a fresh user. $path already exists."}
 }
@@ -31,8 +35,11 @@ function Test-LumenRegistration([string]$version){
     if(!(Test-Path -LiteralPath "$app\Lumen.exe") -or !(Test-Path -LiteralPath $start)){throw 'Missing executable or Start shortcut.'}
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut($start)
     if($link.TargetPath -ne "$app\Lumen.exe" -or $link.Arguments){throw 'Unexpected Start shortcut target.'}
-    $registration=@(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object DisplayName -eq 'Lumen')
-    if($registration.Count -ne 1 -or $registration[0].DisplayVersion -ne $version){throw 'Expected one per-user registration.'}
+    $registration=@($installer.RelatedProducts($upgradeCode))
+    if($registration.Count -ne 1 -or $installer.ProductInfo($registration[0],'AssignmentType') -ne '0' -or
+       $installer.ProductInfo($registration[0],'VersionString') -ne $version){
+        throw "Expected one per-user Lumen registration at version $version."
+    }
 }
 $installed=$null
 try {
@@ -60,6 +67,7 @@ try {
 } finally {
     if($installed){Invoke-LumenInstaller $installed 'remove' '/x'}
 }
+if(@($installer.RelatedProducts($upgradeCode)).Count){throw 'Uninstall left a registered Lumen product.'}
 foreach($path in $app,$start,$login,$key){
     if(Test-Path -LiteralPath $path){throw "Uninstall left $path"}
 }
