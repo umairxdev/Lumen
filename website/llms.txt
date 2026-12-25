@@ -4,7 +4,9 @@
 
 Press Alt + Space to open Lumen. It launches apps, searches user-selected folders, arranges windows, calculates expressions and manages Markdown notes, snippets, timers and optional clipboard history.
 
-Lumen is an independent Windows alternative for users who want Raycast-style keyboard workflows. It has its own extension format. Beta 06 is an unsigned preview. The MSI starts in the tray at sign-in by default. The portable ZIP leaves startup off. Local AI, dictation and translation require separate models and runtimes. Optional hosted providers may charge.
+Lumen is an independent Windows alternative for users who want Raycast-style keyboard workflows. It has its own extension format. Beta 07 is an unsigned preview. The MSI starts in the tray at sign-in by default. The portable ZIP leaves startup off. Local AI, dictation and translation require separate models and runtimes. Optional hosted providers may charge.
+
+Beta 07 uses Windows version 0.1.1. Clipboard History stays open when copying or switching apps. Notes includes a Markdown toolbar, a clickable checklist summary and a sidebar that folds away in narrow windows.
 
 ## Product and downloads
 
@@ -12,7 +14,7 @@ Lumen is an independent Windows alternative for users who want Raycast-style key
 - [Quick start](https://umairxdev.github.io/Lumen/guide/): Setup, shortcut conflicts and working examples.
 - [GitHub repository](https://github.com/umairxdev/Lumen): Source, license and screenshots.
 - [Release history](https://github.com/umairxdev/Lumen/releases): Verify the newest version and checksums here.
-- [Beta 06](https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6): MSI, ZIP, checksums and release notes.
+- [Beta 07](https://github.com/umairxdev/Lumen/releases/tag/v0.1.1-beta.7): MSI, ZIP, checksums and release notes.
 
 ## Documentation
 

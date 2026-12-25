@@ -28,6 +28,7 @@
   "@graph": [
     {
       "@type": "TechArticle",
+      "dateModified": "2026-12-25",
       "headline": "Lumen for Windows — Setup, shortcuts and first commands",
       "description": "Install Lumen on Windows 11, resolve Alt + Space conflicts, index folders, search clipboard history, and set up snippets and local AI.",
       "url": "https://umairxdev.github.io/Lumen/guide/",
@@ -54,12 +55,12 @@
       <a href="../#download">Download for Windows &darr;</a>
     </header>
     <main class="shell guide">
-      <p class="guide-label">Windows 11 x64 &nbsp; / &nbsp; Beta 06</p>
+      <p class="guide-label">Windows 11 x64 &nbsp; / &nbsp; Beta 07</p>
       <h1>Get started with Lumen</h1>
       <p>Press <kbd>Alt</kbd> + <kbd>Space</kbd> to open Lumen from any app. Type what you need, then press <kbd>Enter</kbd>. Start with a calculation or an app name. Neither needs an account, a model or a file index.</p>
       <img src="../assets/launcher.png" width="1416" height="964" alt="Lumen’s Glacier launcher with Calculator, Notepad, Clipboard History, Search Notes and window commands" />
       <h2 id="install">Install Lumen on Windows</h2>
-      <p>Get the <a href="https://github.com/umairxdev/Lumen/releases/tag/v0.1.0-beta.6">Beta 06 release</a>. Choose the MSI to start Lumen in the tray at sign-in, or extract the portable ZIP and run <code>Lumen.exe</code>. Both downloads include .NET. These are unsigned previews. Check the published SHA256SUMS.txt and keep Windows protections enabled.</p>
+      <p>Get the <a href="https://github.com/umairxdev/Lumen/releases/tag/v0.1.1-beta.7">Beta 07 release</a>. Choose the MSI to start Lumen in the tray at sign-in, or extract the portable ZIP and run <code>Lumen.exe</code>. Both downloads include .NET. These are unsigned previews. Check the published SHA256SUMS.txt and keep Windows protections enabled.</p>
       <p>Upgrading? Back up your profile and quit Lumen from the tray first. Both editions share <code>%LOCALAPPDATA%\Lumen</code>. See the <a href="https://github.com/umairxdev/Lumen/blob/main/docs/RELEASE.md">upgrade and recovery guide</a>.</p>
       <h2 id="shortcuts">Try these commands</h2>
       <dl>
@@ -69,7 +70,12 @@
         <dt><code>Arrange Window</code></dt><dd>Focus a window before opening Lumen. Use the arrow keys to pick a position and press Enter to apply it.</dd>
       </dl>
       <h2 id="clipboard">Recover a link you copied earlier</h2>
-      <p>Enable Clipboard History in Settings before copying anything you want to keep. Open Clipboard History, press Ctrl + P and filter by type, app or date. Choose Links to narrow the results. Press Ctrl + T to preview a transformation. <a href="https://github.com/umairxdev/Lumen/blob/main/docs/CLIPBOARD.md">Review capture limits and exclusions</a>.</p>
+      <p>Enable Clipboard History in Settings before copying anything you want to keep. Open Clipboard History, press Ctrl + P and choose Links. Type a word from the address. Double-click the result or hover over the row and select the copy icon. Your search stays open when you switch apps. <a href="https://github.com/umairxdev/Lumen/blob/main/docs/CLIPBOARD.md">Review capture limits and exclusions</a>.</p>
+      <img src="../assets/clipboard-glacier.png" loading="lazy" width="1152" height="759" alt="Clipboard History showing a pinned link, earlier copies and a color with HEX and RGB values" />
+      <h2 id="notes">Turn a note into a checklist</h2>
+      <p>Open <strong>Search Notes</strong> and press <kbd>Ctrl</kbd> + <kbd>N</kbd>. Type a title, start a new line and choose the checklist button. Press Enter to add another task. Use <strong>Aa</strong> for headings and other formatting.</p>
+      <p>Switch to <strong>Preview</strong> to check off tasks. Select the progress bar to jump to a heading or task. Narrow the window to tuck the sidebar away. <a href="https://github.com/umairxdev/Lumen/blob/main/docs/NOTES.md">See all Notes shortcuts</a>.</p>
+      <img src="../assets/notes-glacier.png" loading="lazy" width="1350" height="915" alt="Lumen Notes in Glacier with a pinned design review and one of three tasks complete" />
       <h2 id="snippets">Reuse a reply</h2>
       <p>Open Manage Snippets, save a message you send often and give it a keyword such as <code>!follow</code>. Use the placeholder menu to insert a name or date. Search for the snippet in Lumen to insert it.</p>
       <h2 id="offline">Choose what runs locally</h2>
