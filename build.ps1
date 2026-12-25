@@ -38,6 +38,11 @@ switch ($Task){
             }
             if(Test-Path (Join-Path $env:LUMEN_TEST_HOME 'error.txt')){throw (Get-Content (Join-Path $env:LUMEN_TEST_HOME 'error.txt') -Raw)}
             Get-ChildItem $env:LUMEN_TEST_HOME -Filter '*-checks.txt' | ForEach-Object { Write-Host "$($_.BaseName)  $(@(Get-Content $_.FullName).Count) passed" }
+        } catch {
+            # The isolated process can exit before the success path reads its diagnostics.
+            $report=Join-Path $env:LUMEN_TEST_HOME 'error.txt'
+            if(Test-Path -LiteralPath $report){Write-Host (Get-Content -LiteralPath $report -Encoding UTF8 -Raw)}
+            throw
         } finally { $env:LUMEN_TEST_HOME=$oldHome }
     }
     'demo' {& ./scripts/demo.ps1 $exe}
