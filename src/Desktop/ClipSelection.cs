@@ -97,8 +97,7 @@ public partial class ClipWindow
         var preview=new JoinClips(parts,paste,canPaste);
         if(!Own(preview) || !Same() || preview.Result.Length==0)return;
         var content=ClipboardItem.FromText(preview.Result);
-        if(preview.Paste){Paste=(content,true);Close();}
-        else{await service.Copy(content,true);if(!closing)Close();}
+        await Transfer(content,preview.Paste,true);
     }
     void GroupMenu()
     {

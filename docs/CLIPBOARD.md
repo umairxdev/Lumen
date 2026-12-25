@@ -21,13 +21,18 @@ Search includes entry text, custom names, source process names and recognized te
 | `on:yesterday` | Copies made yesterday, using the local calendar |
 | `since:2026-04-01 before:2026-05-01` | Copies made during April. The first date is included and the end date is excluded |
 
+Clipboard History stays open when you switch to Notes or another app. Return from the taskbar or run Clipboard History again to continue with the same search and selection. Use the close button or Alt+F4 to close it.
+
+Type while browsing the list or preview to filter the history and select the first match. Click any row to select it. Ctrl+click selects individual entries and Shift+click selects a range.
+
 The list keeps pins above the timeline. Use Up and Down to select, Page Up or Page Down to move by seven entries, and Ctrl+Page Up or Ctrl+Page Down to change pages of 100 items.
 
 ![Selected image and its details](screenshots/Clipboard-Images.png)
 
 ## Using an entry
 
-- Enter pastes to the previous app when Lumen can verify the active window and field. Choose Copy as the default in Settings if preferred. Ctrl+Enter copies. Both actions replace the Windows clipboard.
+- Double-click a row or press Ctrl+Enter to copy it. Ctrl+C copies selected text in the search box or preview, or the selected entry if no text is highlighted. Copying keeps the window open, including when you combine entries or transform a copy.
+- Enter follows your preference in Clipboard History settings. By default, it pastes to the previous app when Lumen can verify the destination. Switching away clears the paste destination, so Enter then copies. To paste into a different app, focus its text field and invoke Clipboard History from there. Both actions replace the Windows clipboard.
 - Ctrl+Shift+V pastes plain text or file paths. If a source supplied HTML or RTF together with its Unicode text, Paste as lets you choose one of those representations. Grouped files stay together. File contents are never copied into history.
 - Ctrl+K or a right-click shows the actions for the selected item. Ctrl+Period pins or unpins, Ctrl+E renames, Ctrl+N saves a note, and Ctrl+S exports. You can edit text, create a snippet, convert colors or review a clip for AI context. Nothing is sent automatically.
 - Image actions read text using Windows OCR, extract QR text using ZXing.Net or save the PNG. Extracted links are copied as text. They never open automatically. Optional background OCR applies only to future images. Detailed recognition enlarges small inputs and allows larger images. Accuracy depends on the input and installed Windows languages.

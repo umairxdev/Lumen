@@ -131,12 +131,12 @@ public partial class ClipWindow
             var row=selection.Item;
             bool text=row.Type is not ("Image" or "Files");
             bool paste=canPaste && !app.Clips.PrimaryCopy;
-            if(paste)commands.Add(new("paste","Paste to active app","\uE77F","Enter"));
+            if(paste)commands.Add(new("paste","Paste to previous app","\uE77F","Enter"));
             commands.Add(new("copy","Copy to clipboard","\uE8C8",paste?"Ctrl + Enter":"Enter"));
-            if(canPaste && !paste)commands.Add(new("paste","Paste to active app","\uE77F"));
+            if(canPaste && !paste)commands.Add(new("paste","Paste to previous app","\uE77F"));
             commands.Add(new("look","Quick look","\uE890","F3"));
             if(row.Type=="Link" && !app.Config.Offline)commands.Add(new("open","Open in browser…","\uE774"));
-            if(row.Type!="Image")commands.Add(new("format",canPaste?"Paste as…":"Copy as…","\uE8C1","Ctrl + T"));
+            if(row.Type!="Image")commands.Add(new("format",paste?"Paste as…":"Copy as…","\uE8C1","Ctrl + T"));
             if(canPaste && row.Type!="Image")commands.Add(new("plain","Paste as plain text","\uE8C1","Ctrl + Shift + V"));
             commands.Add(new("pin",row.Pinned?"Unpin entry":"Pin entry",row.Pinned?"\uE77A":"\uE718","Ctrl + ."));
             commands.Add(new("rename","Rename entry","\uE8AC","Ctrl + E"));
@@ -198,10 +198,22 @@ public partial class ClipWindow
     void PrimaryAction()
     {
         if(InVariants){UseVariant(VariantPastes && !EditingCopy);return;}
-        if(Multiple && !CanJoin(SelectedClips())){ShowActions();return;}
-        Run(Multiple?"combine":!canPaste || app.Clips.PrimaryCopy?"copy":"paste");
+        if(!pending && Multiple)
+        {
+            if(CanJoin(SelectedClips()))Run("combine");else ShowActions();
+            return;
+        }
+        Run(!canPaste || app.Clips.PrimaryCopy?"copy":"paste");
     }
-    void DoubleClick(object sender,MouseButtonEventArgs e){if(Current!=null){e.Handled=true;PrimaryAction();}}
+    void DoubleClick(object sender,MouseButtonEventArgs e)
+    {
+        if(e.ChangedButton!=MouseButton.Left || pending || Keyboard.Modifiers!=ModifierKeys.None ||
+            sender is not ListBoxItem {DataContext:ClipRow row} || Current!=row || Multiple)return;
+        e.Handled=true;
+        Run("copy");
+    }
+    bool SelectedText=>(SearchBox.IsKeyboardFocused && SearchBox.SelectionLength>0) ||
+        (BodyText.IsKeyboardFocused && BodyText.SelectionLength>0);
     void Keys(object sender,KeyEventArgs e)
     {
         if(e.Key==Key.ImeProcessed)return;
@@ -255,20 +267,20 @@ public partial class ClipWindow
         if(e.Key==Key.Enter && mods==ModifierKeys.None && (SearchBox.IsKeyboardFocused || Clips.IsKeyboardFocusWithin))
         {
             e.Handled=true;
-            if(!e.IsRepeat){if(Empty.IsVisible && Enable.IsVisible)Enable.Focus();else PrimaryAction();}
+            if(!e.IsRepeat){if(!pending && Empty.IsVisible && Enable.IsVisible)Enable.Focus();else PrimaryAction();}
             return;
         }
         string? action=(mods,e.Key) switch
         {
             (ModifierKeys.Control,Key.Enter)=>"copy",
-            (ModifierKeys.Control,Key.C) when SearchBox.SelectionLength==0 && BodyText.SelectionLength==0=>"copy",
+            (ModifierKeys.Control,Key.C) when !SelectedText=>"copy",
             (ModifierKeys.Control,Key.T) when !Multiple && Current?.Item is {Type:not "Image"}=>"format",
             (ModifierKeys.Control,Key.N) when Current?.Item is {Type:not "Image"} or {Recognized:true}=>"note",
             (ModifierKeys.Control,Key.OemComma)=>"settings",
             (ModifierKeys.Control,Key.OemPeriod)=>"pin",
             (ModifierKeys.Control,Key.S)=>"save",
             (ModifierKeys.Control,Key.E)=>"rename",
-            (ModifierKeys.Control,Key.X) when SearchBox.SelectionLength==0 && BodyText.SelectionLength==0=>"delete",
+            (ModifierKeys.Control,Key.X) when !SelectedText=>"delete",
             (ModifierKeys.Control|ModifierKeys.Shift,Key.X)=>"clear",
             (ModifierKeys.Control|ModifierKeys.Shift,Key.V) when canPaste=>"plain",
             _=>null
@@ -283,7 +295,13 @@ public partial class ClipWindow
     }
     async void Run(string action)
     {
-        if(running || pending || closing)return;
+        if(running || closing)return;
+        if(pending)
+        {
+            // Fast typists can press Enter before the newest query finishes.
+            if(searchPending && action is "copy" or "paste" or "plain")queuedTransfer=action;
+            return;
+        }
         running=true;
         var row=Current?.Item;
         if(shelf.Opened)HideActions();
@@ -353,7 +371,7 @@ public partial class ClipWindow
                         if(MessageBox.Show(this,"Open this address in your browser?\n\n"+url.AbsoluteUri,Title,MessageBoxButton.OKCancel,
                             MessageBoxImage.Question,MessageBoxResult.Cancel)!=MessageBoxResult.OK)return;
                         await Task.Run(()=>{using var p=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url.AbsoluteUri){UseShellExecute=true});},token);
-                        RestoreFocus=false;if(!closing)Close();
+                        target=0;UpdateTransfer();
                     }
                     finally{dialog=false;}
                     break;
@@ -367,13 +385,10 @@ public partial class ClipWindow
                     break;
                 case "paste":case "plain":
                     if(!canPaste || action=="plain" && item.Png!=null)return;
-                    Paste=(item,item.Png==null && (action=="plain" || item.Files==null && app.Clips.PreferPlain));
-                    Close();
+                    await Transfer(item,true,item.Png==null && (action=="plain" || item.Files==null && app.Clips.PreferPlain),id);
                     break;
                 case "copy":
-                    await service.Copy(item);
-                    if(app.Clips.MoveToTop)await Touch(id);
-                    if(!closing)Close();
+                    await Transfer(item,false,id:id);
                     break;
                 case "paths":await CopyText(item.Text);break;
                 case "rename":case "edit":
@@ -403,7 +418,7 @@ public partial class ClipWindow
                         if(!Own(review))return;
                         var chat=new WritingWindow(target,attachment:review.Value);
                         Own(chat);
-                        if(chat.Insertion!=null && canPaste){Paste=(ClipboardItem.FromText(chat.Insertion),false);Close();}
+                        if(chat.Insertion!=null && canPaste)await Transfer(ClipboardItem.FromText(chat.Insertion),true);
                     }
                     break;
                 case "ocr":case "qr":
@@ -433,14 +448,25 @@ public partial class ClipWindow
         finally
         {
             running=false;
-            if(refreshQueued && !InVariants && !closing && !TypeOverlay.IsVisible){refreshQueued=false;Reload(true);}
+            if(refreshQueued && !Multiple && !InVariants && !closing && !TypeOverlay.IsVisible){refreshQueued=false;Reload(true);}
         }
     }
-    internal long? UsedId=>Current?.Item.Id;
-    internal Task<bool> Touch(long id)=>service.With(v=>{v.Touch(id,DateTimeOffset.UtcNow.ToUnixTimeSeconds());return true;});
-    async Task CopyText(string text)
+    async Task Transfer(ClipboardItem item,bool paste,bool plain=false,long? id=null)
     {
-        await service.Copy(ClipboardItem.FromText(text));
-        Status.Text="Copied.";
+        if(closing)return;
+        if(paste)
+        {
+            if(!canPaste || !IsActive)return;
+            await service.Paste(item,target,plain:plain);
+        }
+        else await copy(item,plain);
+        if(closing)return;
+        Status.Text=paste?"Pasted.":"Copied.";
+        if(id is long used && app.Clips.MoveToTop)
+        {
+            await service.With(v=>{v.Touch(used,DateTimeOffset.UtcNow.ToUnixTimeSeconds());return true;});
+            refreshQueued=true;
+        }
     }
+    Task CopyText(string text)=>Transfer(ClipboardItem.FromText(text),false);
 }

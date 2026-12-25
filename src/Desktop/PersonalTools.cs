@@ -183,7 +183,7 @@ public partial class Palette
                 finally{executing=false;}
                 return true;
             case "clips":
-                await ShowClipboard();
+                ShowClipboard();
                 return true;
             case "snippets":
                 if (app.SnippetsLocked) throw new InvalidOperationException("Cannot decrypt snippets. Check the Windows account and backup.");

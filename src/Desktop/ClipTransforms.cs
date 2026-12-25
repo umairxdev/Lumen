@@ -193,11 +193,9 @@ public partial class ClipWindow
         running=true;
         try
         {
-            if(paste)Paste=(result,false);
-            else await service.Copy(result);
-            if(!closing)Close();
+            await Transfer(result,paste,id:Current?.Item.Id);
         }
-        catch(Exception){if(!closing)VariantNote.Text="Couldn’t access the clipboard. Try again.";}
+        catch(Exception ex){if(!closing)VariantNote.Text=ex.Message;}
         finally{running=false;}
     }
     void VariantKeys(KeyEventArgs e,ModifierKeys mods)

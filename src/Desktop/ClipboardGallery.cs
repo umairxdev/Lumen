@@ -49,15 +49,16 @@ public partial class Palette
             v.Put(ClipboardItem.FromText("#F3AE83"),now-126000,"Figma");
             return true;
         });
-        var dialog=new ClipWindow(false);
+        var copied=new List<ClipboardItem>();
+        var dialog=new ClipWindow((item,_)=>{copied.Add(item);return Task.CompletedTask;});
         dialog.Show();
-        try {await dialog.VerifyGallery(app.Root);}
+        try {await dialog.VerifyGallery(app.Root,copied);}
         finally {dialog.Close();app.Clips=new();}
     }
 }
 public partial class ClipWindow
 {
-    internal async Task VerifyGallery(string root)
+    internal async Task VerifyGallery(string root,List<ClipboardItem> copied)
     {
         var results=new List<string>();
         async Task Ready()
@@ -65,6 +66,13 @@ public partial class ClipWindow
             for(int i=0;i<150 && (pending || Facts.Children.Count==0);i++)await Task.Delay(25);
             await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
             if(pending || Current==null || Facts.Children.Count==0)throw new InvalidOperationException("Clipboard selection was not rendered.");
+        }
+        async Task CheckCopy(string expected)
+        {
+            for(int i=0;i<100 && (running || pending || copied.Count==0);i++)await Task.Delay(20);
+            if(!IsVisible || closing || copied.Count!=1 || copied[0].Text!=expected)
+                throw new Exception($"Clipboard copy lost its window or copied the wrong result ({copied.Count} writes).");
+            copied.Clear();
         }
         async Task Save(string name)
         {
@@ -130,6 +138,53 @@ public partial class ClipWindow
         await Ready();
         if(Current?.Item.Name!="Design library" || Clips.Items.Count!=1)throw new Exception("Clipboard search race.");
         results.Add("PASS latest input and encrypted title");
+        var notes=new NoteWindow();
+        try
+        {
+            Present(new WindowInteropHelper(app.Palette).Handle,"clipboard history");
+            if(!canPaste || !ShowInTaskbar || Topmost)throw new Exception("Clipboard window presentation.");
+            notes.Show();notes.Activate();
+            await Dispatcher.InvokeAsync(()=>{},DispatcherPriority.ApplicationIdle);
+            if(!IsVisible || canPaste || !notes.IsVisible)throw new Exception("Switching to Notes must keep history open and clear the old paste destination.");
+            Present(0,null);
+            if(!notes.IsVisible || SearchBox.Text!="design" || Current?.Item.Name!="Design library")
+                throw new Exception("Returning to clipboard lost a window or the search.");
+        }
+        finally{notes.Close();}
+        results.Add("PASS switching between Notes and history keeps both windows and selection");
+        SearchBox.Clear();await Ready();
+        var listItem=(ListBoxItem)Clips.ItemContainerGenerator.ContainerFromIndex(0);
+        if(!listItem.Focus())throw new Exception("Clipboard entry cannot receive pointer focus.");
+        var composition=new TextComposition(InputManager.Current,listItem,"roadmap");
+        listItem.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice,composition)
+            {RoutedEvent=TextCompositionManager.PreviewTextInputEvent});
+        if(SearchBox.Text!="roadmap" || !pending || Primary.IsEnabled)throw new Exception("Typing from clipboard list missed the search box.");
+        PrimaryAction();
+        await CheckCopy("https://example.org/roadmap");
+        await Ready();
+        if(Current?.Item.Type!="Link" || SearchBox.Text!="roadmap")throw new Exception("Copy reset search.");
+        results.Add("PASS type from list and immediately copy only the new match");
+        listItem=(ListBoxItem)Clips.ItemContainerGenerator.ContainerFromIndex(0);
+        var doubleClick=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left)
+            {RoutedEvent=Control.MouseDoubleClickEvent};
+        listItem.RaiseEvent(doubleClick);
+        if(!doubleClick.Handled)throw new Exception($"Double click ignored. Button={doubleClick.ChangedButton} pending={pending} mods={Keyboard.Modifiers} match={listItem.DataContext==Current} multiple={Multiple}");
+        await CheckCopy("https://example.org/roadmap");
+        results.Add("PASS double-click copies without closing");
+        SearchBox.Text="Thursday";await Ready();
+        if(!BodyText.Focus())throw new Exception("Clipboard preview could not receive focus.");
+        SearchBox.SelectAll();
+        BodyText.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice,
+            new TextComposition(InputManager.Current,BodyText,"prototypes"))
+            {RoutedEvent=TextCompositionManager.PreviewTextInputEvent});
+        await Ready();
+        if(!SearchBox.IsKeyboardFocused || Current?.Item.Text!="Remember to share the prototypes.")
+            throw new Exception("Typing in the read-only preview did not select the match.");
+        results.Add("PASS typing from a preview replaces the selected query");
+        SearchBox.Text="studio";Run("copy");SearchBox.Text="design";
+        await Ready();
+        if(copied.Count!=0)throw new Exception("Superseded search copied stale content.");
+        results.Add("PASS changing the query cancels a pending copy");
         SearchBox.Clear();await Ready();
         ShowActions();await Save("Clipboard-Actions");
         shelf.FilterText="exclude source";
@@ -171,6 +226,9 @@ public partial class ClipWindow
         results.Add("PASS rapid navigation previews the latest checklist");
         EditCopy();VariantOutput.Text="A private change";
         if(!EditingCopy || Outgoing()?.Text!="A private change" || SearchBox.IsEnabled)throw new Exception("Temporary editor");
+        UseVariant(false);await CheckCopy("A private change");
+        if(!EditingCopy || !InVariants)throw new Exception("Copy dismissed the transformation editor.");
+        results.Add("PASS copy keeps transformed text editable");
         CancelEdit();await VariantReady("tasks");
         if(VariantOutput.Text.Contains("private") || !SearchBox.IsEnabled)throw new Exception("Cancel edits");
         results.Add("PASS edit disposable copy and cancel");

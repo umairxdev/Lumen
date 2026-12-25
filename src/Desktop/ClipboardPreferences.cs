@@ -56,7 +56,7 @@ public partial class Settings
                 var commands=Group(body,"Global shortcuts");
                 foreach(var id in new[]{"clips","sequence","sequence-reset"})BindRow(commands,id);
                 var keys=Group(body,"In Clipboard History");
-                foreach(var (title,key) in new[]{("Paste or copy selected","Enter"),("Alternate paste / copy","Ctrl + Enter"),("Paste as plain text","Ctrl + Shift + V"),("Quick Look preview","F3"),("Transform a copy","Ctrl + T"),("Pin or unpin","Ctrl + ."),("Edit entry text","Ctrl + E"),("Rename entry","Ctrl + N"),("Filter by type","Ctrl + P"),("Filter by app","Ctrl + Shift + P"),("Filter by date","Ctrl + D"),("Select multiple entries","Shift + ↑ / ↓"),("All actions","Ctrl + K")})
+                foreach(var (title,key) in new[]{("Paste or copy selected","Enter"),("Copy selected","Ctrl + Enter"),("Copy with mouse","Double-click"),("Paste as plain text","Ctrl + Shift + V"),("Quick Look preview","F3"),("Transform a copy","Ctrl + T"),("Pin or unpin","Ctrl + ."),("Rename entry","Ctrl + E"),("Save as note","Ctrl + N"),("Filter by type","Ctrl + P"),("Filter by app","Ctrl + Shift + P"),("Filter by date","Ctrl + D"),("Select multiple entries","Shift + ↑ / ↓"),("All actions","Ctrl + K")})
                     Row(keys,title,Studio.Text(key,12.5,"Muted"));
                 return;
             }

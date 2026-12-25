@@ -10,38 +10,25 @@ namespace Lumen;
 
 public partial class Palette
 {
-    async Task ShowClipboard()
+    ClipWindow? clipboard;
+    void ShowClipboard()
     {
-        var target=previous;
-        bool returnToSearch=IsVisible;
-        if(returnToSearch && actionTarget!=null)Back();
-        modal=true;
-        var browser=new ClipWindow(true,target);
-        try
+        var destination=previous;
+        string? query=IsVisible?Input.Text:null;
+        if(IsVisible)Dismiss(false);
+        if(clipboard==null)
         {
-            if(returnToSearch)Hide();
-            browser.ShowDialog();
+            var browser=new ClipWindow();
+            clipboard=browser;
+            browser.Closed+=(_,_)=>{
+                clipboard=null;
+                if(app.Exiting || modal || !browser.ReturnToSearch || browser.LaunchQuery==null)return;
+                Open();
+                Input.Text=browser.LaunchQuery;
+                Input.CaretIndex=Input.Text.Length;
+            };
         }
-        finally {modal=false;}
-        if(app.Exiting)return;
-        if(browser.ReturnToSearch && returnToSearch)
-        {
-            previous=target;
-            Position();
-            Show();
-            Activate();
-            Input.Focus();
-            UpdateResults();
-            glass?.Show();
-            return;
-        }
-        Dismiss(false);
-        if(browser.Paste is { } value)
-        {
-            await app.ClipboardService.Paste(value.Clip,target,plain:value.Plain);
-            if(app.Clips.MoveToTop && browser.UsedId is long id)await browser.Touch(id);
-        }
-        else if(browser.RestoreFocus && Native.IsWindow(target))Native.SetForegroundWindow(target);
+        clipboard.Present(destination,query);
     }
 }
 public sealed class ClipRow(ClipSummary clip,string header) : INotifyPropertyChanged
@@ -80,17 +67,19 @@ public partial class ClipWindow : Window
     readonly App app=App.Current;
     readonly ClipboardAccess service;
     readonly ActionShelf shelf;
-    readonly bool canPaste;
-    readonly nint target;
+    nint target;
+    bool canPaste=>target!=0;
+    internal string? LaunchQuery {get;private set;}
+    readonly Func<ClipboardItem,bool,Task> copy;
     Glass? glass;
     readonly CancellationTokenSource closed=new();
     CancellationTokenSource loading=new(),previewing=new();
     bool pending=true,running,dialog,closing,refreshQueued;
     int offset,category;
+    string? queuedTransfer;
+    bool searchPending;
     ClipRow? Current=>Clips.SelectedItem as ClipRow;
-    public (ClipboardItem Clip,bool Plain)? Paste {get;private set;}
     internal bool ReturnToSearch {get;private set;}
-    internal bool RestoreFocus {get;private set;}=true;
     static readonly (string Name,string Filter,string Icon)[] Types=[
         ("All Types","","\uECA5"),("Text","Text","\uE8E9"),("Images","Image","\uEB9F"),
         ("Files","Files","\uE8A5"),("Links","Link","\uE71B"),("Emails","Email","\uE715"),("Colors","Color","\uE790"),
@@ -123,15 +112,35 @@ public partial class ClipWindow : Window
         }
         return iconBrushes[type]=brush;
     }
-    public ClipWindow(bool canPaste=true,nint target=0)
+    internal void Present(nint destination,string? query)
     {
-        this.canPaste=canPaste;this.target=target;
+        if(dialog || running)return;
+        LaunchQuery=query;
+        target=destination!=new WindowInteropHelper(this).Handle && Native.IsWindow(destination)?destination:0;
+        if(!IsVisible)Show();
+        if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
+        Activate();
+        UpdateTransfer();
+        if(!EditingCopy && !shelf.Opened && !TypeOverlay.IsVisible)SearchBox.Focus();
+    }
+    void UpdateTransfer()
+    {
+        if(InVariants)
+        {
+            VariantBadge.Text=VariantPastes?"Paste as":"Copy as";
+            VariantButton(variantValue!=null);
+        }
+        else if(!Multiple)PrimaryTitle.Text=!canPaste || app.Clips.PrimaryCopy?"Copy to Clipboard":"Paste";
+    }
+    internal ClipWindow(Func<ClipboardItem,bool,Task>? copy=null)
+    {
         service=app.ClipboardService;
+        this.copy=copy??service.Copy;
         InitializeComponent();
         System.Windows.Shell.WindowChrome.SetWindowChrome(this,new System.Windows.Shell.WindowChrome{
             CaptionHeight=0,CornerRadius=new(0),GlassFrameThickness=new(0),ResizeBorderThickness=new(14),UseAeroCaptionButtons=false});
         searchDebounce=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(55)};
-        searchDebounce.Tick+=(_,_)=>{searchDebounce.Stop();if(!closing)Reload();};
+        searchDebounce.Tick+=(_,_)=>{searchDebounce.Stop();if(!closing)Reload(typed:true);};
         shelf=new(this,Workspace);
         shelf.Dismissed+=()=>{
             if(!closing && IsActive && !VariantOutput.IsKeyboardFocused)SearchBox.Focus();
@@ -140,7 +149,8 @@ public partial class ClipWindow : Window
         Studio.Draggable(this,SearchBar);
         Title=Brand.Name+" · Clipboard History";
         SourceInitialized+=(_,_)=>Place();
-        LocationChanged+=(_,_)=>{if(IsVisible && !closing)glass?.Show();};
+        LocationChanged+=(_,_)=>{if(IsVisible && !closing && WindowState!=WindowState.Minimized)glass?.Show();};
+        StateChanged+=(_,_)=>{if(WindowState==WindowState.Minimized)glass?.Hide();else RefreshGlass();};
         SizeChanged+=(_,_)=>RefreshGlass();
         DpiChanged+=(_,_)=>Dispatcher.InvokeAsync(RefreshGlass);
         Loaded+=(_,_)=>{
@@ -163,8 +173,23 @@ public partial class ClipWindow : Window
             _=ForgetCachedSummaries();
         };
         IsVisibleChanged+=(_,_)=>{if(IsVisible)glass?.Show();else glass?.Hide();};
-        Deactivated+=(_,_)=>{if(!dialog && !closing && IsVisible && !app.Exiting && canPaste)
-            {RestoreFocus=false;Close();}};
+        Deactivated+=(_,_)=>
+        {
+            queuedTransfer=null;
+            if(dialog || closing || app.Exiting)return;
+            // A persistent browser must never paste into a stale foreground window.
+            target=0;
+            UpdateTransfer();
+        };
+        Activated+=(_,_)=>
+        {
+            if(!closing && !dialog && IsLoaded && !InVariants && !Multiple && displayedOptions!=app.Clips)
+            {
+                RefreshState();
+                Reload(true);
+            }
+        };
+        PreviewTextInput+=TypeToSearch;
     }
     async Task PrepareHistory()
     {
@@ -208,7 +233,7 @@ public partial class ClipWindow : Window
     }
     internal void RefreshGlass()
     {
-        if(closing)return;
+        if(closing || WindowState==WindowState.Minimized)return;
         var handle=new WindowInteropHelper(this).Handle;
         if(handle==0)return;
         glass??=new(handle);
@@ -220,14 +245,30 @@ public partial class ClipWindow : Window
         Surface.SetResourceReference(BackgroundProperty,active?"SurfaceBrush":"Panel");
         if(active && IsVisible)glass.Show();
     }
+    void TypeToSearch(object sender,TextCompositionEventArgs e)
+    {
+        if(SearchBox.IsKeyboardFocused || !SearchBox.IsEnabled || dialog || shelf.Opened || TypeOverlay.IsVisible ||
+            string.IsNullOrEmpty(e.Text) || e.Text.Any(char.IsControl))return;
+        e.Handled=true;
+        SearchBox.Focus();
+        int start=SearchBox.SelectionStart;
+        int room=SearchBox.MaxLength-SearchBox.Text.Length+SearchBox.SelectionLength;
+        if(e.Text.Length>room)return;
+        SearchBox.SelectedText=e.Text;
+        SearchBox.Select(start+e.Text.Length,0);
+    }
     void SearchChanged(object sender,TextChangedEventArgs args)
     {
         Prompt.Visibility=SearchBox.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
         if(!IsLoaded)return;
         if(InVariants){FilterVariants();return;}
+        queuedTransfer=null;
+        loading.Cancel();
+        pending=searchPending=true;
+        Primary.IsEnabled=false;
         offset=0;
         searchDebounce.Stop();
-        if(SearchBox.Text.Length==0)Reload();
+        if(SearchBox.Text.Length==0)Reload(typed:true);
         else searchDebounce.Start();
     }
     void State()
@@ -235,26 +276,31 @@ public partial class ClipWindow : Window
         if(unreadable>0){Status.Text=unreadable==1?"1 unreadable entry skipped":$"{unreadable} unreadable entries skipped";return;}
         Status.Text=!app.Clips.Enabled?"History off":app.Clips.Paused?"History paused":category==0?"Clipboard History":Types[category].Name;
     }
+    ClipOptions? displayedOptions;
     void RefreshState()
     {
+        displayedOptions=app.Clips;
         bool active=app.Clips.Enabled && !app.Clips.Paused;
         Pause.Content=active?"\uE77F":app.Clips.Enabled?"\uE769":"\uE7BA";
         Pause.SetResourceReference(ForegroundProperty,active?"Muted":"Accent");
         Info.Visibility=app.Clips.ShowInfo && Height>=440?Visibility.Visible:Visibility.Collapsed;
         var label=active?"Pause history":app.Clips.Enabled?"Resume history":"Enable history";
         Pause.ToolTip=label;AutomationProperties.SetName(Pause,label);
-        PrimaryTitle.Text=!canPaste || app.Clips.PrimaryCopy?"Copy to Clipboard":"Paste";
+        UpdateTransfer();
         State();
     }
     void Refresh()
     {
-        if(InVariants || dialog || running || Multiple || shelf.Opened || TypeOverlay.IsVisible) {refreshQueued=true;return;}
+        if(InVariants || dialog || running || Multiple || shelf.Opened || TypeOverlay.IsVisible || searchPending) {refreshQueued=true;return;}
         if(!closing)Reload(true);
     }
-    async void Reload(bool preserve=false)
+    async void Reload(bool preserve=false,bool typed=false)
     {
         if(closing)return;
         if(InVariants){refreshQueued=true;return;}
+        searchDebounce.Stop();
+        searchPending=typed;
+        if(!typed)queuedTransfer=null;
         if(shelf.Opened)shelf.Hide();
         var oldLoading=loading;
         loading=CancellationTokenSource.CreateLinkedTokenSource(closed.Token);
@@ -297,19 +343,22 @@ public partial class ClipWindow : Window
             }
             active=anchor=-1;refreshQueued=false;
             Clips.ItemsSource=rows;
-            pending=false;
+            pending=searchPending=false;
             Clips.SelectedIndex=rows.Count==0?-1:Math.Max(0,rows.FindIndex(x=>x.Item.Id==id));
             if(Current!=null)Clips.ScrollIntoView(Current);
             Primary.IsEnabled=Current!=null;
             Primary.Visibility=PrimaryDivider.Visibility=Current!=null?Visibility.Visible:Visibility.Collapsed;
             State();
             _=Dispatcher.InvokeAsync(Thumbnails,DispatcherPriority.Background);
+            var transfer=queuedTransfer;
+            queuedTransfer=null;
+            if(transfer!=null && Current!=null && IsActive && !TypeOverlay.IsVisible)Run(transfer);
         }
         catch(OperationCanceledException){}
         catch(Exception)
         {
             if(token.IsCancellationRequested)return;
-            pending=false;Clips.ItemsSource=null;Status.Text="Couldn’t open protected history.";
+            queuedTransfer=null;pending=searchPending=false;Clips.ItemsSource=null;Status.Text="Couldn’t open protected history.";
             Browser.Visibility=Primary.Visibility=PrimaryDivider.Visibility=Enable.Visibility=Visibility.Collapsed;
             Empty.Visibility=Visibility.Visible;
             EmptyTitle.Text="History unavailable";
@@ -351,6 +400,7 @@ public partial class ClipWindow : Window
     }
     void PreviousPage(object sender,RoutedEventArgs e){offset=Math.Max(0,offset-100);Reload();}
     void NextPage(object sender,RoutedEventArgs e){offset+=100;Reload();}
+    void CloseClick(object sender,RoutedEventArgs args)=>Close();
     void BackClick(object sender,RoutedEventArgs args){if(InVariants){ExitVariants();return;}ReturnToSearch=true;Close();}
     async void PauseClick(object sender,RoutedEventArgs args)
     {
